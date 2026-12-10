@@ -98,6 +98,11 @@
             </div>
           </div>
           <div class="setting-item">
+            <label for="control-height" class="stat-label">Hauteur des commandes (<span id="control-height-val">24 px</span>)</label>
+            <input type="range" id="control-height" min="0" max="160" step="4" value="24">
+            <span class="setting-hint">Vers la droite : plus haut.</span>
+          </div>
+          <div class="setting-item">
             <label class="stat-label">Position du Bouton Nova</label>
             <div class="radio-group">
               <label class="radio-label">
@@ -118,6 +123,7 @@
         <h1 class="title-neon">PAUSE</h1>
         <p class="subtitle">SYSTÈMES EN ATTENTE</p>
         <div class="pause-actions">
+          <button class="btn-secondary" id="pause-settings-btn">PARAMÈTRES</button>
           <button class="btn-play" id="resume-btn">REPRENDRE</button>
           <button class="btn-secondary" id="quit-menu-btn">RETOUR AU MENU PRINCIPAL</button>
         </div>

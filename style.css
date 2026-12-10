@@ -382,6 +382,10 @@ body.joystick-enabled #mobile-joystick {
     accent-color: #00f0ff;
     cursor: pointer;
 }
+.setting-hint {
+    font-size: 12px;
+    color: #8da2c0;
+}
 .radio-group {
     display: flex;
     gap: 20px;
