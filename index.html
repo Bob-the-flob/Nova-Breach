@@ -52,6 +52,9 @@
       <span>NOVA</span>
       <span style="font-size: 9px; opacity: 0.8;">TAP</span>
     </div>
+    <div id="mobile-joystick" aria-label="Joystick de déplacement">
+      <div id="joystick-knob"></div>
+    </div>
 
     <div id="wave-banner">VAGUE 1</div>
 
@@ -64,7 +67,7 @@
           <button class="btn-secondary" id="open-settings-btn">PARAMÈTRES</button>
         </div>
         <div class="instructions">
-          <p>Déplacement : <span>Glisser au doigt gauche/droite ou Clavier / Souris</span></p>
+          <p>Déplacement : <span>Glisser ou joystick (paramètres), Clavier / Souris</span></p>
           <p>Tir : <span>Automatique et continu vers le haut</span></p>
           <p>Pause : <span>Touche P, Échap ou le bouton PAUSE</span></p>
           <p>Level Up : <span>Choix d'améliorations et de styles toutes les 5 vagues !</span></p>
@@ -82,6 +85,17 @@
           <div class="setting-item">
             <label for="setting-volume" class="stat-label">Volume Principal (<span id="volume-val">100%</span>)</label>
             <input type="range" id="setting-volume" min="0" max="1" step="0.05" value="1">
+          </div>
+          <div class="setting-item">
+            <label class="stat-label">Contrôle tactile</label>
+            <div class="radio-group">
+              <label class="radio-label">
+                <input type="radio" name="touch-control" value="drag" id="control-drag" checked> Glisser
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="touch-control" value="joystick" id="control-joystick"> Joystick
+              </label>
+            </div>
           </div>
           <div class="setting-item">
             <label class="stat-label">Position du Bouton Nova</label>

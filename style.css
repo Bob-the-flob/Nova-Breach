@@ -193,6 +193,40 @@ canvas {
     filter: grayscale(1);
     pointer-events: none;
 }
+#mobile-joystick {
+    display: none;
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+    width: 116px;
+    height: 116px;
+    border: 2px solid rgba(0, 240, 255, 0.4);
+    border-radius: 50%;
+    background: rgba(14, 18, 36, 0.55);
+    box-shadow: inset 0 0 18px rgba(0, 240, 255, 0.12), 0 0 14px rgba(0, 240, 255, 0.16);
+    pointer-events: auto;
+    touch-action: none;
+    z-index: 14;
+}
+body.joystick-enabled #mobile-joystick {
+    display: block;
+}
+#mobile-joystick.nova-left {
+    left: 110px;
+}
+#joystick-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 48px;
+    height: 48px;
+    border: 2px solid rgba(0, 240, 255, 0.85);
+    border-radius: 50%;
+    background: rgba(0, 240, 255, 0.28);
+    box-shadow: 0 0 14px rgba(0, 240, 255, 0.45);
+    transform: translate(calc(-50% + var(--stick-x, 0px)), calc(-50% + var(--stick-y, 0px)));
+    pointer-events: none;
+}
 @keyframes pulse-glow {
     0% { transform: scale(1); filter: brightness(1); }
     100% { transform: scale(1.08); filter: brightness(1.3); }
