@@ -29,6 +29,7 @@ export const state = {
     targetY: (window.innerHeight || 600) - 52,
     lastTouchX: 0,
     lastTouchY: 0,
+    touchControlMode: localStorage.getItem('neon_invaders_touch_control') === 'joystick' ? 'joystick' : 'drag',
     
     // Game Entities
     player: null,

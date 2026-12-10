@@ -16,6 +16,58 @@ state.canvas = document.getElementById('gameCanvas');
 state.ctx = state.canvas.getContext('2d');
 const breachFlash = document.getElementById('breach-flash');
 const touchNovaBtn = document.getElementById('touch-nova-btn');
+const mobileJoystick = document.getElementById('mobile-joystick');
+const joystickKnob = document.getElementById('joystick-knob');
+let joystickTouchId = null;
+
+function resetJoystick() {
+    joystickTouchId = null;
+    state.keys.left = false;
+    state.keys.right = false;
+    state.keys.up = false;
+    state.keys.down = false;
+    joystickKnob?.style.setProperty('--stick-x', '0px');
+    joystickKnob?.style.setProperty('--stick-y', '0px');
+}
+
+function updateJoystick(touch) {
+    if (!mobileJoystick || !joystickKnob) return;
+    const bounds = mobileJoystick.getBoundingClientRect();
+    const maxDistance = (bounds.width - joystickKnob.offsetWidth) / 2 - 4;
+    let dx = touch.clientX - (bounds.left + bounds.width / 2);
+    let dy = touch.clientY - (bounds.top + bounds.height / 2);
+    const distance = Math.hypot(dx, dy);
+    if (distance > maxDistance) {
+        dx = (dx / distance) * maxDistance;
+        dy = (dy / distance) * maxDistance;
+    }
+
+    joystickKnob.style.setProperty('--stick-x', `${dx}px`);
+    joystickKnob.style.setProperty('--stick-y', `${dy}px`);
+    state.keys.left = dx < -maxDistance * 0.2;
+    state.keys.right = dx > maxDistance * 0.2;
+    state.keys.up = dy < -maxDistance * 0.2;
+    state.keys.down = dy > maxDistance * 0.2;
+}
+
+mobileJoystick?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sound.init();
+    if (state.touchControlMode !== 'joystick' || joystickTouchId !== null) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    joystickTouchId = touch.identifier;
+    updateJoystick(touch);
+}, { passive: false });
+mobileJoystick?.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    const touch = Array.from(e.touches).find(({ identifier }) => identifier === joystickTouchId);
+    if (touch) updateJoystick(touch);
+}, { passive: false });
+mobileJoystick?.addEventListener('touchend', (e) => {
+    if (Array.from(e.changedTouches).some(({ identifier }) => identifier === joystickTouchId)) resetJoystick();
+});
+mobileJoystick?.addEventListener('touchcancel', resetJoystick);
 
 export function resize() {
     state.dpr = window.devicePixelRatio || 1;
@@ -116,6 +168,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('touchstart', (e) => {
     sound.init();
     if (e.target && e.target.closest && e.target.closest('#touch-nova-btn')) return;
+    if (state.touchControlMode === 'joystick') return;
     if (e.touches.length > 0) {
         state.isTouching = true;
         state.lastTouchX = e.touches[0].clientX;
@@ -123,6 +176,7 @@ window.addEventListener('touchstart', (e) => {
     }
 }, { passive: true });
 window.addEventListener('touchmove', (e) => {
+    if (state.touchControlMode === 'joystick') return;
     if (e.touches.length > 0 && state.isTouching) {
         const touchX = e.touches[0].clientX;
         const touchY = e.touches[0].clientY;
@@ -1001,7 +1055,16 @@ function bindGameEvents() {
     const volumeVal = document.getElementById('volume-val');
     const posLeftRadio = document.getElementById('nova-pos-left');
     const posRightRadio = document.getElementById('nova-pos-right');
+    const dragControlRadio = document.getElementById('control-drag');
+    const joystickControlRadio = document.getElementById('control-joystick');
 
+    const updateControlMode = (mode) => {
+        state.touchControlMode = mode;
+        document.body.classList.toggle('joystick-enabled', mode === 'joystick');
+        localStorage.setItem('neon_invaders_touch_control', mode);
+        if (mode !== 'joystick') resetJoystick();
+    };
+    updateControlMode(state.touchControlMode);
     openSettingsBtn?.addEventListener('click', () => {
         sound.init();
         settingsScreen?.classList.remove('hidden');
@@ -1020,6 +1083,7 @@ function bindGameEvents() {
 
     const updateNovaPos = (pos) => {
         if (!touchNovaBtn) return;
+        mobileJoystick?.classList.toggle('nova-left', pos === 'left');
         if (pos === 'left') {
             touchNovaBtn.classList.add('pos-left');
         } else {
@@ -1033,6 +1097,15 @@ function bindGameEvents() {
     posRightRadio?.addEventListener('change', () => {
         if (posRightRadio.checked) updateNovaPos('right');
     });
+    dragControlRadio?.addEventListener('change', () => {
+        if (dragControlRadio.checked) updateControlMode('drag');
+    });
+    joystickControlRadio?.addEventListener('change', () => {
+        if (joystickControlRadio.checked) updateControlMode('joystick');
+    });
+    dragControlRadio.checked = state.touchControlMode === 'drag';
+    joystickControlRadio.checked = state.touchControlMode === 'joystick';
+    updateNovaPos(posLeftRadio?.checked ? 'left' : 'right');
 }
 
 if (document.readyState === 'loading') {
