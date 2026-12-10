@@ -145,6 +145,11 @@ export function returnToMainMenu() {
 window.addEventListener('keydown', (e) => {
     sound.init();
     if (e.code === 'KeyP' || e.code === 'Escape') {
+        const settingsScreen = document.getElementById('settings-screen');
+        if (settingsScreen && !settingsScreen.classList.contains('hidden')) {
+            if (e.code === 'Escape') document.getElementById('close-settings-btn')?.click();
+            return;
+        }
         togglePause();
         return;
     }
@@ -1050,13 +1055,17 @@ function bindGameEvents() {
     // Settings Modal
     const settingsScreen = document.getElementById('settings-screen');
     const openSettingsBtn = document.getElementById('open-settings-btn');
+    const pauseSettingsBtn = document.getElementById('pause-settings-btn');
     const closeSettingsBtn = document.getElementById('close-settings-btn');
     const volumeSlider = document.getElementById('setting-volume');
     const volumeVal = document.getElementById('volume-val');
+    const controlHeightSlider = document.getElementById('control-height');
+    const controlHeightVal = document.getElementById('control-height-val');
     const posLeftRadio = document.getElementById('nova-pos-left');
     const posRightRadio = document.getElementById('nova-pos-right');
     const dragControlRadio = document.getElementById('control-drag');
     const joystickControlRadio = document.getElementById('control-joystick');
+    let settingsReturnToPause = false;
 
     const updateControlMode = (mode) => {
         state.touchControlMode = mode;
@@ -1067,11 +1076,23 @@ function bindGameEvents() {
     updateControlMode(state.touchControlMode);
     openSettingsBtn?.addEventListener('click', () => {
         sound.init();
+        settingsReturnToPause = false;
+        settingsScreen?.classList.remove('hidden');
+    });
+
+    pauseSettingsBtn?.addEventListener('click', () => {
+        sound.init();
+        settingsReturnToPause = true;
+        document.getElementById('pause-screen')?.classList.add('hidden');
         settingsScreen?.classList.remove('hidden');
     });
 
     closeSettingsBtn?.addEventListener('click', () => {
         settingsScreen?.classList.add('hidden');
+        if (settingsReturnToPause) {
+            document.getElementById('pause-screen')?.classList.remove('hidden');
+            settingsReturnToPause = false;
+        }
     });
 
     volumeSlider?.addEventListener('input', (e) => {
@@ -1079,6 +1100,24 @@ function bindGameEvents() {
         const val = parseFloat(e.target.value);
         sound.setVolume(val);
         if (volumeVal) volumeVal.textContent = `${Math.round(val * 100)}%`;
+    });
+
+    const updateControlHeight = (height) => {
+        const bottom = `${height}px`;
+        touchNovaBtn?.style.setProperty('bottom', bottom);
+        mobileJoystick?.style.setProperty('bottom', bottom);
+        if (controlHeightVal) controlHeightVal.textContent = bottom;
+        localStorage.setItem('neon_invaders_control_height', String(height));
+    };
+    const savedControlHeight = localStorage.getItem('neon_invaders_control_height');
+    const parsedControlHeight = Number(savedControlHeight);
+    const initialControlHeight = savedControlHeight !== null && Number.isFinite(parsedControlHeight)
+        ? Math.max(Number(controlHeightSlider.min), Math.min(Number(controlHeightSlider.max), parsedControlHeight))
+        : Number(controlHeightSlider.value);
+    controlHeightSlider.value = String(initialControlHeight);
+    updateControlHeight(initialControlHeight);
+    controlHeightSlider.addEventListener('input', () => {
+        updateControlHeight(Number(controlHeightSlider.value));
     });
 
     const updateNovaPos = (pos) => {
