@@ -25,6 +25,23 @@ html, body {
     background: radial-gradient(circle at 50% 100%, #0d122b 0%, #03030a 100%);
     touch-action: none;
 }
+.developer-mode-indicator {
+    position: absolute;
+    top: auto;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    color: rgba(210, 250, 255, 0.58);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px rgba(0, 240, 255, 0.35);
+    pointer-events: none;
+}
+.developer-mode-indicator.hidden {
+    display: none;
+}
 canvas {
     display: block;
     width: 100%;
@@ -381,6 +398,33 @@ body.joystick-enabled #mobile-joystick {
     width: 100%;
     accent-color: #00f0ff;
     cursor: pointer;
+}
+.setting-item input[type="password"],
+.setting-item input[type="number"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid rgba(0, 240, 255, 0.45);
+    border-radius: 8px;
+    background: rgba(3, 8, 20, 0.9);
+    color: #ffffff;
+    font: inherit;
+}
+.developer-access {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.developer-access.hidden {
+    display: none;
+}
+.developer-error {
+    min-height: 16px;
+    color: #ff6b8c;
+    font-size: 12px;
+}
+.developer-wave-field {
+    margin: 18px 0 8px;
+    text-align: left;
 }
 .setting-hint {
     font-size: 12px;

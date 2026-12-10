@@ -19,6 +19,13 @@ const touchNovaBtn = document.getElementById('touch-nova-btn');
 const mobileJoystick = document.getElementById('mobile-joystick');
 const joystickKnob = document.getElementById('joystick-knob');
 let joystickTouchId = null;
+let developerStartupTarget = null;
+let developerStartupCheckpoints = [];
+let developerBossRewardActive = false;
+
+function updateDeveloperModeIndicator() {
+    document.getElementById('developer-mode-indicator')?.classList.toggle('hidden', !state.developerMode);
+}
 
 function resetJoystick() {
     joystickTouchId = null;
@@ -106,6 +113,12 @@ export function togglePause() {
 export function returnToMainMenu() {
     state.current = GameState.MENU;
     state.pausedFromState = null;
+    state.developerMode = false;
+    state.developerStartWave = 1;
+    developerStartupTarget = null;
+    developerStartupCheckpoints = [];
+    developerBossRewardActive = false;
+    updateDeveloperModeIndicator();
     state.bossActive = false;
     state.boss = null;
     state.bullets = [];
@@ -131,6 +144,9 @@ export function returnToMainMenu() {
 
     const goScreen = document.getElementById('gameover-screen');
     if (goScreen) goScreen.classList.add('hidden');
+
+    const developerScreen = document.getElementById('developer-screen');
+    if (developerScreen) developerScreen.classList.add('hidden');
 
     const startScreen = document.getElementById('start-screen');
     if (startScreen) startScreen.classList.remove('hidden');
@@ -434,9 +450,42 @@ export function closeUpgradeScreen() {
     if (lvlScreen) lvlScreen.classList.add('hidden');
     if (state.current === GameState.BOSS_REWARDS) return;
     if (state.wave === 15 && state.bossActive) return;
+
+    if (developerStartupTarget !== null) {
+        continueDeveloperPreparation();
+        return;
+    }
     
     startWave(state.wave + 1);
     state.current = GameState.PLAYING;
+}
+
+function continueDeveloperPreparation() {
+    if (developerStartupCheckpoints.length === 0) {
+        const targetWave = developerStartupTarget;
+        developerStartupTarget = null;
+        developerBossRewardActive = false;
+        state.current = GameState.PLAYING;
+        startWave(targetWave);
+        return;
+    }
+
+    const checkpoint = developerStartupCheckpoints.shift();
+    state.wave = checkpoint;
+    developerBossRewardActive = checkpoint === 15;
+    state.invaders = [];
+    state.enemyBullets = [];
+    state.bullets = [];
+    state.trackerQueue = [];
+    updateHud();
+
+    if (checkpoint === 15) {
+        state.bossRewardStage = 0;
+        state.current = GameState.BOSS_REWARDS;
+        openBossRewards();
+    } else {
+        presentLevelUpChoices();
+    }
 }
 
 /* --- Victory Logic --- */
@@ -541,6 +590,11 @@ export function openStyleReward() {
             if (state.player.health < 3) state.player.health = 3;
             updateHearts();
         }
+
+        if (developerBossRewardActive) {
+            continueDeveloperPreparation();
+            return;
+        }
         
         const banner = document.getElementById('wave-banner');
         if (banner) {
@@ -584,6 +638,7 @@ export function endGame() {
 }
 
 export function initGame() {
+    const startingWave = state.developerMode ? state.developerStartWave : 1;
     resize();
     sound.init();
     state.player = new PlayerShip();
@@ -618,19 +673,34 @@ export function initGame() {
     state.kills = 0;
     
     updateHearts();
-    startWave(1);
     
     document.getElementById('start-screen')?.classList.add('hidden');
     document.getElementById('levelup-screen')?.classList.add('hidden');
     document.getElementById('gameover-screen')?.classList.add('hidden');
     document.getElementById('pause-screen')?.classList.add('hidden');
     document.getElementById('settings-screen')?.classList.add('hidden');
+    document.getElementById('developer-screen')?.classList.add('hidden');
     document.getElementById('boss-health')?.classList.add('hidden');
     
     const pauseBtn = document.getElementById('pause-btn');
     if (pauseBtn) pauseBtn.textContent = 'PAUSE';
     
     state.current = GameState.PLAYING;
+    updateDeveloperModeIndicator();
+    if (state.developerMode) {
+        developerStartupTarget = startingWave;
+        developerStartupCheckpoints = [];
+        for (let checkpoint = 5; checkpoint < startingWave; checkpoint += 5) {
+            developerStartupCheckpoints.push(checkpoint);
+        }
+        developerBossRewardActive = false;
+        continueDeveloperPreparation();
+    } else {
+        developerStartupTarget = null;
+        developerStartupCheckpoints = [];
+        developerBossRewardActive = false;
+        startWave(1);
+    }
 }
 
 export function startWave(waveNum) {
@@ -1065,6 +1135,16 @@ function bindGameEvents() {
     const posRightRadio = document.getElementById('nova-pos-right');
     const dragControlRadio = document.getElementById('control-drag');
     const joystickControlRadio = document.getElementById('control-joystick');
+    const developerModeBtn = document.getElementById('developer-mode-btn');
+    const developerAccess = document.getElementById('developer-access');
+    const developerCode = document.getElementById('developer-code');
+    const developerCodeSubmit = document.getElementById('developer-code-submit');
+    const developerCodeError = document.getElementById('developer-code-error');
+    const developerScreen = document.getElementById('developer-screen');
+    const developerWave = document.getElementById('developer-wave');
+    const developerWaveError = document.getElementById('developer-wave-error');
+    const developerStartBtn = document.getElementById('developer-start-btn');
+    const developerCancelBtn = document.getElementById('developer-cancel-btn');
     let settingsReturnToPause = false;
 
     const updateControlMode = (mode) => {
@@ -1093,6 +1173,41 @@ function bindGameEvents() {
             document.getElementById('pause-screen')?.classList.remove('hidden');
             settingsReturnToPause = false;
         }
+    });
+
+    developerModeBtn?.addEventListener('click', () => {
+        developerAccess?.classList.remove('hidden');
+        if (developerCodeError) developerCodeError.textContent = '';
+        developerCode?.focus();
+    });
+
+    developerCodeSubmit?.addEventListener('click', () => {
+        if (developerCode?.value.trim() !== '260912') {
+            if (developerCodeError) developerCodeError.textContent = 'Code incorrect.';
+            return;
+        }
+        if (developerCodeError) developerCodeError.textContent = '';
+        if (developerWaveError) developerWaveError.textContent = '';
+        if (developerWave) developerWave.value = '1';
+        settingsScreen?.classList.add('hidden');
+        developerScreen?.classList.remove('hidden');
+        developerWave?.focus();
+    });
+
+    developerStartBtn?.addEventListener('click', () => {
+        const selectedWave = Number(developerWave?.value);
+        if (!Number.isSafeInteger(selectedWave) || selectedWave < 1 || selectedWave > 1000) {
+            if (developerWaveError) developerWaveError.textContent = 'Choisissez une vague entière entre 1 et 1000.';
+            return;
+        }
+        state.developerMode = true;
+        state.developerStartWave = selectedWave;
+        initGame();
+    });
+
+    developerCancelBtn?.addEventListener('click', () => {
+        developerScreen?.classList.add('hidden');
+        settingsScreen?.classList.remove('hidden');
     });
 
     volumeSlider?.addEventListener('input', (e) => {

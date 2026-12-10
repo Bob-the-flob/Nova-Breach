@@ -47,6 +47,8 @@ export const state = {
     combo: 1.0,
     comboTimer: 0,
     wave: 1,
+    developerMode: false,
+    developerStartWave: 1,
     kills: 0,
     shake: 0,
     waveSpawning: false,
