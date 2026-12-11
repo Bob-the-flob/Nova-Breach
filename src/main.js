@@ -1131,6 +1131,9 @@ function bindGameEvents() {
     const volumeVal = document.getElementById('volume-val');
     const controlHeightSlider = document.getElementById('control-height');
     const controlHeightVal = document.getElementById('control-height-val');
+    const joystickPositionSetting = document.getElementById('joystick-position-setting');
+    const joystickPositionSlider = document.getElementById('joystick-position');
+    const joystickPositionVal = document.getElementById('joystick-position-val');
     const posLeftRadio = document.getElementById('nova-pos-left');
     const posRightRadio = document.getElementById('nova-pos-right');
     const dragControlRadio = document.getElementById('control-drag');
@@ -1150,6 +1153,7 @@ function bindGameEvents() {
     const updateControlMode = (mode) => {
         state.touchControlMode = mode;
         document.body.classList.toggle('joystick-enabled', mode === 'joystick');
+        joystickPositionSetting?.classList.toggle('hidden', mode !== 'joystick');
         localStorage.setItem('neon_invaders_touch_control', mode);
         if (mode !== 'joystick') resetJoystick();
     };
@@ -1235,9 +1239,32 @@ function bindGameEvents() {
         updateControlHeight(Number(controlHeightSlider.value));
     });
 
+    const updateJoystickPosition = (position) => {
+        if (!mobileJoystick) return;
+        const joystickWidth = mobileJoystick.offsetWidth || 116;
+        const maxLeft = Math.max(0, window.innerWidth - joystickWidth);
+        const inset = Math.min(24, maxLeft / 2);
+        const left = inset + (maxLeft - inset * 2) * position / 100;
+        mobileJoystick.style.left = `${left}px`;
+        if (joystickPositionVal) joystickPositionVal.textContent = `${position}%`;
+        localStorage.setItem('neon_invaders_joystick_position', String(position));
+    };
+    const savedJoystickPosition = localStorage.getItem('neon_invaders_joystick_position');
+    const parsedJoystickPosition = Number(savedJoystickPosition);
+    const initialJoystickPosition = savedJoystickPosition !== null && Number.isFinite(parsedJoystickPosition)
+        ? Math.max(0, Math.min(100, parsedJoystickPosition))
+        : Number(joystickPositionSlider.value);
+    joystickPositionSlider.value = String(initialJoystickPosition);
+    updateJoystickPosition(initialJoystickPosition);
+    joystickPositionSlider.addEventListener('input', () => {
+        updateJoystickPosition(Number(joystickPositionSlider.value));
+    });
+    window.addEventListener('resize', () => {
+        updateJoystickPosition(Number(joystickPositionSlider.value));
+    });
+
     const updateNovaPos = (pos) => {
         if (!touchNovaBtn) return;
-        mobileJoystick?.classList.toggle('nova-left', pos === 'left');
         if (pos === 'left') {
             touchNovaBtn.classList.add('pos-left');
         } else {

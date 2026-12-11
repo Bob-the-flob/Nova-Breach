@@ -228,9 +228,6 @@ canvas {
 body.joystick-enabled #mobile-joystick {
     display: block;
 }
-#mobile-joystick.nova-left {
-    left: 110px;
-}
 #joystick-knob {
     position: absolute;
     top: 50%;
@@ -393,6 +390,9 @@ body.joystick-enabled #mobile-joystick {
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+.setting-item.hidden {
+    display: none;
 }
 .setting-item input[type="range"] {
     width: 100%;
