@@ -163,27 +163,13 @@ export default class PlayerShip {
             state.ctx.globalAlpha = 0.4;
         }
         if (this.shieldTimer > 0 && this.shipType === 'destrier') {
-            state.ctx.fillStyle = 'rgba(7, 15, 30, 0.95)';
-            state.ctx.strokeStyle = DESTRIER_SKINS[this.skinIndex].color;
-            state.ctx.shadowColor = DESTRIER_SKINS[this.skinIndex].color;
-            state.ctx.shadowBlur = 14;
-            state.ctx.lineWidth = 2;
-            for (let i = 0; i < 4; i++) {
-                const angle = Math.PI * i / 2 + Math.PI / 4;
-                const x = Math.cos(angle) * 38;
-                const y = Math.sin(angle) * 38;
-                state.ctx.beginPath();
-                for (let point = 0; point < 6; point++) {
-                    const hexAngle = point * Math.PI / 3;
-                    const hx = x + Math.cos(hexAngle) * 9;
-                    const hy = y + Math.sin(hexAngle) * 9;
-                    if (point === 0) state.ctx.moveTo(hx, hy);
-                    else state.ctx.lineTo(hx, hy);
-                }
-                state.ctx.closePath();
-                state.ctx.fill();
-                state.ctx.stroke();
-            }
+            state.ctx.strokeStyle = '#0088ff';
+            state.ctx.shadowColor = '#0088ff';
+            state.ctx.shadowBlur = 18;
+            state.ctx.lineWidth = 3;
+            state.ctx.beginPath();
+            state.ctx.arc(0, 0, 52, 0, Math.PI * 2);
+            state.ctx.stroke();
         } else if (this.shieldTimer > 0) {
             state.ctx.strokeStyle = '#00f0ff';
             state.ctx.shadowColor = '#00f0ff';
