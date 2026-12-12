@@ -1,0 +1,306 @@
+import Boss from './Boss.js';
+import { state, GameState, triggerShake } from '../state.js';
+import { sound } from '../audio.js';
+import Bullet from '../entities/Bullet.js';
+import Shockwave from '../fx/Shockwave.js';
+import { applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
+
+class Ensemble extends Boss {
+    constructor() {
+        super(state.width / 2, Math.max(140, state.height * 0.28), 600, 1.5);
+        this.type = 'ensemble';
+        this.parts = [
+            { id: 'violet', name: 'VIOLET', color: '#9d00ff', hp: 300, maxHp: 300, rage: false, cooldown: 90 },
+            { id: 'rose', name: 'ROSE', color: '#ff007f', hp: 300, maxHp: 300, rage: false, cooldown: 125 }
+        ];
+        this.rageTransition = 0;
+        this.cutsceneFinished = false;
+        this.tick = 0;
+    }
+
+    partPosition(part) {
+        const offset = Math.min(96, state.width * 0.18);
+        const direction = part.id === 'violet' ? -1 : 1;
+        return {
+            x: this.x + direction * offset,
+            y: this.y + direction * 38
+        };
+    }
+
+    targetAt(x, y) {
+        for (const part of this.parts) {
+            if (part.hp <= 0) continue;
+            const pos = this.partPosition(part);
+            if (Math.abs(x - pos.x) / 42 + Math.abs(y - pos.y) / 34 <= 1) return part;
+        }
+        return null;
+    }
+
+    beamTargetAt(x, bottomY) {
+        return this.parts.find((part) => {
+            if (part.hp <= 0) return false;
+            const pos = this.partPosition(part);
+            return pos.y < bottomY && Math.abs(x - pos.x) <= 42;
+        }) || null;
+    }
+
+    damagePart(part, amount) {
+        if (!part || part.hp <= 0 || this.defeated) return;
+        part.hp = Math.max(0, part.hp - amount);
+        this.hp = this.parts.reduce((total, current) => total + current.hp, 0);
+
+        if (part.hp === 0) {
+            const survivor = this.parts.find((current) => current.hp > 0);
+            if (survivor) {
+                survivor.rage = true;
+                this.rageTransition = 48;
+                state.enemyBullets = [];
+                sound.playAbility();
+                triggerShake(8);
+                createParticles(this.x, this.y, survivor.color, 24);
+                const banner = document.getElementById('wave-banner');
+                if (banner) {
+                    banner.textContent = `${survivor.name} EN RAGE`;
+                    banner.classList.add('active');
+                    setTimeout(() => banner.classList.remove('active'), 1500);
+                }
+            } else {
+                this.defeated = true;
+            }
+        }
+    }
+
+    updateAttacks() {
+        this.tick++;
+        for (const part of this.parts) {
+            if (part.hp <= 0) continue;
+            part.cooldown--;
+            if (part.cooldown > 0) continue;
+
+            const origin = this.partPosition(part);
+            const aim = Math.atan2(state.player.y - origin.y, state.player.x - origin.x);
+            if (part.id === 'violet') {
+                const spread = part.rage ? 0.16 : 0.22;
+                for (const offset of [-spread, 0, spread]) {
+                    state.enemyBullets.push(new Bullet(origin.x, origin.y, aim + offset, part.color, true));
+                }
+                part.cooldown = part.rage ? 108 : 150;
+            } else {
+                state.enemyBullets.push(new Bullet(origin.x, origin.y, aim, part.color, true));
+                part.cooldown = part.rage ? 76 : 105;
+            }
+        }
+    }
+}
+
+export function startEnsembleFight() {
+    state.bossActive = true;
+    state.boss = new Ensemble();
+    state.current = GameState.BOSS_FIGHT;
+    state.invaders = [];
+    state.enemyBullets = [];
+    state.bullets = [];
+    state.powerups = [];
+    state.warnings = [];
+    state.trackerQueue = [];
+    updateHearts();
+    updateHud();
+
+    const banner = document.getElementById('wave-banner');
+    if (banner) {
+        banner.textContent = 'ENSEMBLE';
+        banner.classList.add('active');
+        setTimeout(() => banner.classList.remove('active'), 2100);
+    }
+}
+
+export function updateEnsembleFight() {
+    const boss = state.boss;
+    if (!boss || !state.player) return;
+
+    state.player.update();
+    if (applyPlayerLaserDamage()) {
+        startEnsembleVictoryCutscene();
+        return;
+    }
+
+    boss.updateMove();
+    if (boss.rageTransition > 0) {
+        boss.rageTransition--;
+    } else {
+        boss.updateAttacks();
+    }
+
+    for (let i = state.bullets.length - 1; i >= 0; i--) {
+        const bullet = state.bullets[i];
+        bullet.update();
+        if (bullet.life <= 0 || bullet.y < -20 || bullet.x < 0 || bullet.x > state.width) {
+            state.bullets.splice(i, 1);
+            continue;
+        }
+
+        const target = boss.targetAt(bullet.x, bullet.y);
+        if (!target) continue;
+
+        boss.damagePart(target, bullet.damage);
+        createParticles(bullet.x, bullet.y, target.color, 6);
+        state.bullets.splice(i, 1);
+        updateHearts();
+        updateHud();
+        if (boss.defeated) {
+            startEnsembleVictoryCutscene();
+            return;
+        }
+    }
+
+    for (let i = state.enemyBullets.length - 1; i >= 0; i--) {
+        const bullet = state.enemyBullets[i];
+        bullet.update();
+        if (bullet.y > state.height + 30 || bullet.x < -30 || bullet.x > state.width + 30) {
+            state.enemyBullets.splice(i, 1);
+            continue;
+        }
+        if (Math.hypot(bullet.x - state.player.x, bullet.y - state.player.y) < bullet.radius + state.player.radius) {
+            state.enemyBullets.splice(i, 1);
+            state.player.takeDamage();
+            if (state.current === GameState.GAMEOVER) return;
+        }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+        const particle = state.particles[i];
+        particle.update();
+        if (particle.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+        const shockwave = state.shockwaves[i];
+        shockwave.update();
+        if (shockwave.finished) state.shockwaves.splice(i, 1);
+    }
+}
+
+export function startEnsembleVictoryCutscene() {
+    const boss = state.boss;
+    if (!boss || !state.player || boss.cutsceneFinished) return;
+
+    boss.hp = 0;
+    boss.defeated = true;
+    boss.stopped = true;
+    boss.cutsceneFinished = false;
+    state.current = GameState.BOSS_CUTSCENE;
+    state.victoryCutsceneTimer = 0;
+    state.enemyBullets = [];
+    state.bullets = [];
+    updateHud();
+
+    sound.playExplosion(true);
+    triggerShake(16);
+    createParticles(boss.x, boss.y, '#00ff66', 40);
+    createParticles(boss.x, boss.y, '#ff007f', 40);
+    const banner = document.getElementById('wave-banner');
+    if (banner) {
+        banner.textContent = 'ENSEMBLE DÉTRUIT';
+        banner.classList.add('active');
+        setTimeout(() => banner.classList.remove('active'), 2400);
+    }
+}
+
+export function updateEnsembleVictoryCutscene() {
+    const boss = state.boss;
+    if (!boss) return true;
+
+    state.victoryCutsceneTimer++;
+    if (state.player) {
+        state.player.fireTimer = 0;
+        state.player.invulnerableTimer = 10;
+        state.player.update();
+        state.bullets = [];
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+        const particle = state.particles[i];
+        particle.update();
+        if (particle.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+        const shockwave = state.shockwaves[i];
+        shockwave.update();
+        if (shockwave.finished) state.shockwaves.splice(i, 1);
+    }
+
+    if (state.victoryCutsceneTimer === 45) {
+        sound.playExplosion(true);
+        sound.playNova();
+        triggerShake(24);
+        state.shockwaves.push(new Shockwave(boss.x, boss.y, Math.max(state.width, state.height) * 0.8));
+        createParticles(boss.x, boss.y, '#00ff66', 50);
+        createParticles(boss.x, boss.y, '#ffffff', 35);
+        boss.cutsceneFinished = true;
+    }
+
+    return boss.cutsceneFinished && state.shockwaves.length === 0;
+}
+
+export function drawEnsembleBoss() {
+    const boss = state.boss;
+    if (!boss || !state.bossActive) return;
+    const ctx = state.ctx;
+    const pulse = 1 + Math.sin(boss.tick * 0.08) * 0.08;
+
+    ctx.save();
+    ctx.lineWidth = 5;
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = '#ffea00';
+    ctx.strokeStyle = 'rgba(255, 234, 0, 0.78)';
+    ctx.beginPath();
+    for (const part of boss.parts) {
+        if (part.hp <= 0) continue;
+        const pos = boss.partPosition(part);
+        ctx.moveTo(boss.x, boss.y);
+        ctx.lineTo(pos.x, pos.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    for (const part of boss.parts) {
+        if (part.hp <= 0) continue;
+        const pos = boss.partPosition(part);
+        const radius = 37 * (part.id === 'rose' ? pulse : 1);
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.fillStyle = 'rgba(28, 8, 36, 0.95)';
+        ctx.strokeStyle = part.color;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = part.color;
+        ctx.shadowBlur = part.rage ? 28 : 18;
+        ctx.beginPath();
+        ctx.moveTo(0, -radius);
+        ctx.lineTo(radius, 0);
+        ctx.lineTo(0, radius);
+        ctx.lineTo(-radius, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
+        ctx.stroke();
+        if (part.rage) {
+            ctx.beginPath();
+            ctx.arc(0, 0, radius + 8 + Math.sin(boss.tick * 0.2) * 3, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 255, 102, 0.9)';
+    ctx.strokeStyle = '#00ff66';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#00ff66';
+    ctx.shadowBlur = 22;
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, 13 + Math.sin(boss.tick * 0.1) * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+}
