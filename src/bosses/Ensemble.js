@@ -5,25 +5,44 @@ import Bullet from '../entities/Bullet.js';
 import Shockwave from '../fx/Shockwave.js';
 import { applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
 
+const INITIAL_ORBIT_ANGLE = Math.atan2(64, 128);
+
 class Ensemble extends Boss {
     constructor() {
         super(state.width / 2, Math.max(140, state.height * 0.28), 600, 1.5);
         this.type = 'ensemble';
         this.parts = [
-            { id: 'violet', name: 'VIOLET', color: '#9d00ff', hp: 300, maxHp: 300, rage: false, cooldown: 90 },
-            { id: 'rose', name: 'ROSE', color: '#ff007f', hp: 300, maxHp: 300, rage: false, cooldown: 125 }
+            { id: 'violet', name: 'VIOLET', color: '#9d00ff', accent: '#ff007f', hp: 300, maxHp: 300, rage: false, cooldown: 115 },
+            { id: 'rose', name: 'ROSE', color: '#ff007f', accent: '#9d00ff', hp: 300, maxHp: 300, rage: false, cooldown: 80 }
         ];
+        this.orbitAngle = INITIAL_ORBIT_ANGLE;
+        this.rageTicks = 0;
         this.rageTransition = 0;
         this.cutsceneFinished = false;
         this.tick = 0;
     }
 
+    orbitRadius() {
+        return Math.min(94, Math.max(46, (state.width - 96) * 0.22));
+    }
+
     partPosition(part) {
-        const offset = Math.min(96, state.width * 0.18);
-        const direction = part.id === 'violet' ? -1 : 1;
+        let angle = this.orbitAngle + (part.id === 'violet' ? Math.PI : 0);
+        let radius = this.orbitRadius();
+        let centerX = this.x;
+        let centerY = this.y;
+        if (part.rage) {
+            const t = this.rageTicks;
+            angle += 0.22 * Math.sin(t * 0.071) + 0.12 * Math.sin(t * 0.19);
+            radius *= 1 + 0.11 * Math.sin(t * 0.053) + 0.045 * Math.sin(t * 0.15);
+            centerX += 12 * Math.sin(t * 0.093) + 6 * Math.sin(t * 0.21);
+            centerY += 9 * Math.sin(t * 0.071) + 5 * Math.sin(t * 0.17);
+        }
         return {
-            x: this.x + direction * offset,
-            y: this.y + direction * 38
+            x: centerX + Math.cos(angle) * radius,
+            y: centerY + Math.sin(angle) * radius,
+            angle,
+            orientation: angle - INITIAL_ORBIT_ANGLE
         };
     }
 
@@ -31,7 +50,11 @@ class Ensemble extends Boss {
         for (const part of this.parts) {
             if (part.hp <= 0) continue;
             const pos = this.partPosition(part);
-            if (Math.abs(x - pos.x) / 42 + Math.abs(y - pos.y) / 34 <= 1) return part;
+            const dx = x - pos.x;
+            const dy = y - pos.y;
+            const localX = Math.cos(pos.orientation) * dx + Math.sin(pos.orientation) * dy;
+            const localY = -Math.sin(pos.orientation) * dx + Math.cos(pos.orientation) * dy;
+            if (Math.abs(localX) / 42 + Math.abs(localY) / 42 <= 1) return part;
         }
         return null;
     }
@@ -53,6 +76,7 @@ class Ensemble extends Boss {
             const survivor = this.parts.find((current) => current.hp > 0);
             if (survivor) {
                 survivor.rage = true;
+                this.rageTicks = 0;
                 this.rageTransition = 48;
                 state.enemyBullets = [];
                 sound.playAbility();
@@ -71,7 +95,6 @@ class Ensemble extends Boss {
     }
 
     updateAttacks() {
-        this.tick++;
         for (const part of this.parts) {
             if (part.hp <= 0) continue;
             part.cooldown--;
@@ -80,15 +103,38 @@ class Ensemble extends Boss {
             const origin = this.partPosition(part);
             const aim = Math.atan2(state.player.y - origin.y, state.player.x - origin.x);
             if (part.id === 'violet') {
-                const spread = part.rage ? 0.16 : 0.22;
+                const spread = part.rage ? 0.46 : 0.36;
                 for (const offset of [-spread, 0, spread]) {
                     state.enemyBullets.push(new Bullet(origin.x, origin.y, aim + offset, part.color, true));
                 }
-                part.cooldown = part.rage ? 108 : 150;
+                part.cooldown = part.rage ? 88 : 115;
             } else {
                 state.enemyBullets.push(new Bullet(origin.x, origin.y, aim, part.color, true));
-                part.cooldown = part.rage ? 76 : 105;
+                part.cooldown = part.rage ? 60 : 80;
             }
+        }
+    }
+
+    updateMotion() {
+        this.tick++;
+        const survivor = this.parts.find((part) => part.rage && part.hp > 0);
+        if (survivor) {
+            this.rageTicks++;
+            this.orbitAngle += 0.027 + 0.009 * Math.sin(this.rageTicks * 0.12);
+        } else {
+            this.orbitAngle += 0.018;
+        }
+        this.orbitAngle %= Math.PI * 2;
+
+        const margin = this.orbitRadius() + 42;
+        if (state.width <= margin * 2) {
+            this.x = state.width / 2;
+            return;
+        }
+        this.x += this.dir * this.speed * (survivor ? 1.35 : 1);
+        if (this.x < margin || this.x > state.width - margin) {
+            this.dir *= -1;
+            this.x = Math.max(margin, Math.min(state.width - margin, this.x));
         }
     }
 }
@@ -124,7 +170,7 @@ export function updateEnsembleFight() {
         return;
     }
 
-    boss.updateMove();
+    boss.updateMotion();
     if (boss.rageTransition > 0) {
         boss.rageTransition--;
     } else {
@@ -245,19 +291,45 @@ export function drawEnsembleBoss() {
     const boss = state.boss;
     if (!boss || !state.bossActive) return;
     const ctx = state.ctx;
-    const pulse = 1 + Math.sin(boss.tick * 0.08) * 0.08;
+
+    if (boss.parts.every((part) => part.hp > 0)) {
+        const rotation = boss.orbitAngle - INITIAL_ORBIT_ANGLE;
+        const scale = boss.orbitRadius() / Math.hypot(128, 64);
+        const cos = Math.cos(rotation);
+        const sin = Math.sin(rotation);
+        const frame = [
+            [-128, -128], [64, -64], [192, 64],
+            [128, 128], [-64, 64], [-192, -64]
+        ].map(([x, y]) => ({
+            x: boss.x + (x * cos - y * sin) * scale,
+            y: boss.y + (x * sin + y * cos) * scale
+        }));
+        ctx.save();
+        ctx.lineWidth = 2.5;
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = '#ffea00';
+        ctx.strokeStyle = '#ffea00';
+        ctx.beginPath();
+        frame.forEach((point, index) => {
+            if (index === 0) ctx.moveTo(point.x, point.y);
+            else ctx.lineTo(point.x, point.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+    }
 
     ctx.save();
-    ctx.lineWidth = 5;
-    ctx.shadowBlur = 18;
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 12;
     ctx.shadowColor = '#ffea00';
-    ctx.strokeStyle = 'rgba(255, 234, 0, 0.78)';
+    ctx.strokeStyle = 'rgba(255, 234, 0, 0.9)';
     ctx.beginPath();
     for (const part of boss.parts) {
         if (part.hp <= 0) continue;
         const pos = boss.partPosition(part);
         ctx.moveTo(boss.x, boss.y);
-        ctx.lineTo(pos.x, pos.y);
+        ctx.lineTo(pos.x - Math.cos(pos.angle) * 24, pos.y - Math.sin(pos.angle) * 24);
     }
     ctx.stroke();
     ctx.restore();
@@ -265,10 +337,11 @@ export function drawEnsembleBoss() {
     for (const part of boss.parts) {
         if (part.hp <= 0) continue;
         const pos = boss.partPosition(part);
-        const radius = 37 * (part.id === 'rose' ? pulse : 1);
+        const radius = 42;
         ctx.save();
         ctx.translate(pos.x, pos.y);
-        ctx.fillStyle = 'rgba(28, 8, 36, 0.95)';
+        ctx.rotate(pos.orientation);
+        ctx.fillStyle = part.color;
         ctx.strokeStyle = part.color;
         ctx.lineWidth = 3;
         ctx.shadowColor = part.color;
@@ -281,26 +354,50 @@ export function drawEnsembleBoss() {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        const accentRadius = radius * 0.68;
+        ctx.fillStyle = part.accent;
+        ctx.strokeStyle = '#ffea00';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
+        ctx.moveTo(0, -accentRadius);
+        ctx.lineTo(accentRadius, 0);
+        ctx.lineTo(0, accentRadius);
+        ctx.lineTo(-accentRadius, 0);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
-        if (part.rage) {
-            ctx.beginPath();
-            ctx.arc(0, 0, radius + 8 + Math.sin(boss.tick * 0.2) * 3, 0, Math.PI * 2);
-            ctx.stroke();
-        }
+
+        ctx.strokeStyle = part.color;
+        ctx.lineWidth = 1.5;
+        const innerRadius = radius * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(0, -innerRadius);
+        ctx.lineTo(innerRadius, 0);
+        ctx.lineTo(0, innerRadius);
+        ctx.lineTo(-innerRadius, 0);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 9 + Math.sin(boss.tick * 0.2) * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = part.rage ? '#ffffff' : '#ffea00';
+        ctx.stroke();
         ctx.restore();
     }
 
     ctx.save();
     ctx.fillStyle = 'rgba(0, 255, 102, 0.9)';
     ctx.strokeStyle = '#00ff66';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.shadowColor = '#00ff66';
     ctx.shadowBlur = 22;
-    ctx.beginPath();
-    ctx.arc(boss.x, boss.y, 13 + Math.sin(boss.tick * 0.1) * 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    for (const radius of [19, 15, 11, 7]) {
+        ctx.beginPath();
+        ctx.arc(boss.x, boss.y, radius + Math.sin(boss.tick * 0.1) * 1.2, 0, Math.PI * 2);
+        ctx.strokeStyle = radius === 19 ? '#ffea00' : '#00ff66';
+        if (radius === 7) ctx.fill();
+        ctx.stroke();
+    }
     ctx.restore();
 }
