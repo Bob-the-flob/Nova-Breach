@@ -375,6 +375,28 @@ body.joystick-enabled #mobile-joystick {
     align-items: center;
     gap: 12px;
 }
+.menu-actions button.hidden {
+    display: none;
+}
+.top-runs {
+    margin-top: 18px;
+    padding: 12px 16px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    border-radius: 12px;
+    text-align: left;
+}
+.top-runs.hidden {
+    display: none;
+}
+.top-runs ol {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding-left: 22px;
+    color: #e2e8f0;
+    font-size: 13px;
+}
 .settings-form {
     display: flex;
     flex-direction: column;

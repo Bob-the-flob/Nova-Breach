@@ -19,9 +19,74 @@ const touchNovaBtn = document.getElementById('touch-nova-btn');
 const mobileJoystick = document.getElementById('mobile-joystick');
 const joystickKnob = document.getElementById('joystick-knob');
 let joystickTouchId = null;
-let developerStartupTarget = null;
-let developerStartupCheckpoints = [];
-let developerBossRewardActive = false;
+let startupTarget = null;
+let startupCheckpoints = [];
+let startupBossRewardActive = false;
+
+const TOP_RUNS_KEY = 'neon_invaders_top_runs';
+const BOSS_DEFEATED_KEY = 'neon_invaders_boss_defeated';
+
+function getTopRuns() {
+    const savedRuns = localStorage.getItem(TOP_RUNS_KEY);
+    if (!savedRuns) return [];
+
+    try {
+        const runs = JSON.parse(savedRuns);
+        if (!Array.isArray(runs)) return [];
+        return runs.filter(run => run
+            && Number.isFinite(run.score)
+            && Number.isFinite(run.wave)
+            && Number.isFinite(run.kills)
+            && Number.isFinite(run.time))
+            .sort((a, b) => b.score - a.score || b.wave - a.wave || b.kills - a.kills)
+            .slice(0, 5);
+    } catch (error) {
+        console.warn('Unable to read saved top runs.', error);
+        return [];
+    }
+}
+
+function renderTopRuns() {
+    const section = document.getElementById('top-runs');
+    const list = document.getElementById('top-runs-list');
+    if (!section || !list) return;
+
+    const runs = getTopRuns();
+    list.innerHTML = '';
+    runs.forEach((run) => {
+        const item = document.createElement('li');
+        item.textContent = `Score ${run.score.toLocaleString()} — Vague ${run.wave} — ${run.kills} destructions — ${formatTime(run.time)}`;
+        list.appendChild(item);
+    });
+    section.classList.toggle('hidden', runs.length === 0);
+}
+
+function updateStartOptions() {
+    const startButton = document.getElementById('start-btn');
+    const postBossButton = document.getElementById('post-boss-start-btn');
+    const bossDefeated = localStorage.getItem(BOSS_DEFEATED_KEY) === 'true';
+    if (startButton) startButton.textContent = bossDefeated ? 'COMMENCER VAGUE 1' : 'ENGAGER LE COMBAT';
+    postBossButton?.classList.toggle('hidden', !bossDefeated);
+    renderTopRuns();
+}
+
+function saveTopRun() {
+    const runs = getTopRuns();
+    runs.push({
+        score: state.score,
+        wave: state.wave,
+        kills: state.kills,
+        time: Math.floor(state.totalPlaySeconds)
+    });
+    runs.sort((a, b) => b.score - a.score || b.wave - a.wave || b.kills - a.kills);
+    localStorage.setItem(TOP_RUNS_KEY, JSON.stringify(runs.slice(0, 5)));
+    renderTopRuns();
+}
+
+function markBossDefeated() {
+    localStorage.setItem(BOSS_DEFEATED_KEY, 'true');
+    updateStartOptions();
+}
 
 function updateDeveloperModeIndicator() {
     document.getElementById('developer-mode-indicator')?.classList.toggle('hidden', !state.developerMode);
@@ -115,9 +180,9 @@ export function returnToMainMenu() {
     state.pausedFromState = null;
     state.developerMode = false;
     state.developerStartWave = 1;
-    developerStartupTarget = null;
-    developerStartupCheckpoints = [];
-    developerBossRewardActive = false;
+    startupTarget = null;
+    startupCheckpoints = [];
+    startupBossRewardActive = false;
     updateDeveloperModeIndicator();
     state.bossActive = false;
     state.boss = null;
@@ -150,6 +215,7 @@ export function returnToMainMenu() {
 
     const startScreen = document.getElementById('start-screen');
     if (startScreen) startScreen.classList.remove('hidden');
+    updateStartOptions();
 
     const pauseBtn = document.getElementById('pause-btn');
     if (pauseBtn) pauseBtn.textContent = 'PAUSE';
@@ -451,8 +517,8 @@ export function closeUpgradeScreen() {
     if (state.current === GameState.BOSS_REWARDS) return;
     if (state.wave === 15 && state.bossActive) return;
 
-    if (developerStartupTarget !== null) {
-        continueDeveloperPreparation();
+    if (startupTarget !== null) {
+        continueStartupPreparation();
         return;
     }
     
@@ -460,19 +526,19 @@ export function closeUpgradeScreen() {
     state.current = GameState.PLAYING;
 }
 
-function continueDeveloperPreparation() {
-    if (developerStartupCheckpoints.length === 0) {
-        const targetWave = developerStartupTarget;
-        developerStartupTarget = null;
-        developerBossRewardActive = false;
+function continueStartupPreparation() {
+    if (startupCheckpoints.length === 0) {
+        const targetWave = startupTarget;
+        startupTarget = null;
+        startupBossRewardActive = false;
         state.current = GameState.PLAYING;
         startWave(targetWave);
         return;
     }
 
-    const checkpoint = developerStartupCheckpoints.shift();
+    const checkpoint = startupCheckpoints.shift();
     state.wave = checkpoint;
-    developerBossRewardActive = checkpoint === 15;
+    startupBossRewardActive = checkpoint === 15;
     state.invaders = [];
     state.enemyBullets = [];
     state.bullets = [];
@@ -497,6 +563,7 @@ function formatTime(seconds) {
 
 export function showVictoryScreen() {
     state.current = GameState.BOSS_REWARDS;
+    markBossDefeated();
     const el = document.getElementById('victory-screen');
     const timeEl = document.getElementById('victory-time');
     if (el) el.classList.remove('hidden');
@@ -591,8 +658,8 @@ export function openStyleReward() {
             updateHearts();
         }
 
-        if (developerBossRewardActive) {
-            continueDeveloperPreparation();
+        if (startupBossRewardActive) {
+            continueStartupPreparation();
             return;
         }
         
@@ -618,8 +685,10 @@ document.addEventListener('click', (event) => {
    GAME FLOW
    ============================================================== */
 export function endGame() {
+    if (state.current === GameState.GAMEOVER) return;
     state.current = GameState.GAMEOVER;
     sound.playExplosion(true);
+    saveTopRun();
     if (state.score > state.highScore) {
         state.highScore = state.score;
         localStorage.setItem('neon_invaders_high', state.highScore.toString());
@@ -637,8 +706,8 @@ export function endGame() {
     if (goScreen) goScreen.classList.remove('hidden');
 }
 
-export function initGame() {
-    const startingWave = state.developerMode ? state.developerStartWave : 1;
+export function initGame(startAfterBoss = false) {
+    const startingWave = state.developerMode ? state.developerStartWave : (startAfterBoss ? 16 : 1);
     resize();
     sound.init();
     state.player = new PlayerShip();
@@ -687,18 +756,18 @@ export function initGame() {
     
     state.current = GameState.PLAYING;
     updateDeveloperModeIndicator();
-    if (state.developerMode) {
-        developerStartupTarget = startingWave;
-        developerStartupCheckpoints = [];
+    if (state.developerMode || startAfterBoss) {
+        startupTarget = startingWave;
+        startupCheckpoints = [];
         for (let checkpoint = 5; checkpoint < startingWave; checkpoint += 5) {
-            developerStartupCheckpoints.push(checkpoint);
+            startupCheckpoints.push(checkpoint);
         }
-        developerBossRewardActive = false;
-        continueDeveloperPreparation();
+        startupBossRewardActive = false;
+        continueStartupPreparation();
     } else {
-        developerStartupTarget = null;
-        developerStartupCheckpoints = [];
-        developerBossRewardActive = false;
+        startupTarget = null;
+        startupCheckpoints = [];
+        startupBossRewardActive = false;
         startWave(1);
     }
 }
@@ -1116,11 +1185,15 @@ function gameLoop() {
 }
 
 function bindGameEvents() {
-    document.getElementById('start-btn')?.addEventListener('click', initGame);
-    document.getElementById('restart-btn')?.addEventListener('click', initGame);
+    document.getElementById('start-btn')?.addEventListener('click', () => initGame());
+    document.getElementById('post-boss-start-btn')?.addEventListener('click', () => {
+        if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') initGame(true);
+    });
+    document.getElementById('restart-btn')?.addEventListener('click', () => initGame());
     document.getElementById('pause-btn')?.addEventListener('click', togglePause);
     document.getElementById('resume-btn')?.addEventListener('click', togglePause);
     document.getElementById('quit-menu-btn')?.addEventListener('click', returnToMainMenu);
+    updateStartOptions();
 
     // Settings Modal
     const settingsScreen = document.getElementById('settings-screen');
