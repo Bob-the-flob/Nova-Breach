@@ -7,13 +7,40 @@ import { applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from
 
 const INITIAL_ORBIT_ANGLE = Math.atan2(64, 128);
 
+class CurvedBullet extends Bullet {
+    constructor(x, y, angle, color, targetX, targetY, initialOffset) {
+        super(x, y, angle + initialOffset, color, true);
+        this.targetX = targetX;
+        this.targetY = targetY;
+        this.turnRate = 0.022;
+    }
+
+    update() {
+        const dx = this.targetX - this.x;
+        const dy = this.targetY - this.y;
+        if (Math.hypot(dx, dy) > this.speed * 2) {
+            const targetAngle = Math.atan2(dy, dx);
+            const currentAngle = Math.atan2(this.vy, this.vx);
+            const difference = Math.atan2(
+                Math.sin(targetAngle - currentAngle),
+                Math.cos(targetAngle - currentAngle)
+            );
+            const turn = Math.max(-this.turnRate, Math.min(this.turnRate, difference));
+            const angle = currentAngle + turn;
+            this.vx = Math.cos(angle) * this.speed;
+            this.vy = Math.sin(angle) * this.speed;
+        }
+        super.update();
+    }
+}
+
 class Ensemble extends Boss {
     constructor() {
-        super(state.width / 2, Math.max(140, state.height * 0.28), 600, 1.5);
+        super(state.width / 2, Math.max(140, state.height * 0.28), 400, 1.5);
         this.type = 'ensemble';
         this.parts = [
-            { id: 'violet', name: 'VIOLET', color: '#9d00ff', accent: '#ff007f', hp: 300, maxHp: 300, rage: false, cooldown: 115 },
-            { id: 'rose', name: 'ROSE', color: '#ff007f', accent: '#9d00ff', hp: 300, maxHp: 300, rage: false, cooldown: 80 }
+            { id: 'violet', name: 'VIOLET', color: '#9d00ff', accent: '#ff007f', hp: 200, maxHp: 200, rage: false, cooldown: 115 },
+            { id: 'rose', name: 'ROSE', color: '#ff007f', accent: '#9d00ff', hp: 200, maxHp: 200, rage: false, cooldown: 24 }
         ];
         this.orbitAngle = INITIAL_ORBIT_ANGLE;
         this.rageTicks = 0;
@@ -103,14 +130,31 @@ class Ensemble extends Boss {
             const origin = this.partPosition(part);
             const aim = Math.atan2(state.player.y - origin.y, state.player.x - origin.x);
             if (part.id === 'violet') {
-                const spread = part.rage ? 0.46 : 0.36;
-                for (const offset of [-spread, 0, spread]) {
+                const minCount = part.rage ? 10 : 6;
+                const maxCount = part.rage ? 20 : 10;
+                const count = minCount + Math.floor(Math.random() * (maxCount - minCount + 1));
+                const spread = part.rage ? 0.8 : 0.62;
+                for (let i = 0; i < count; i++) {
+                    const offset = count === 1 ? 0 : -spread + (2 * spread * i) / (count - 1);
                     state.enemyBullets.push(new Bullet(origin.x, origin.y, aim + offset, part.color, true));
                 }
                 part.cooldown = part.rage ? 88 : 115;
+            } else if (part.rage) {
+                for (const offset of [-0.42, 0, 0.42]) {
+                    state.enemyBullets.push(new CurvedBullet(
+                        origin.x,
+                        origin.y,
+                        aim,
+                        part.color,
+                        state.player.x,
+                        state.player.y,
+                        offset
+                    ));
+                }
+                part.cooldown = 14;
             } else {
                 state.enemyBullets.push(new Bullet(origin.x, origin.y, aim, part.color, true));
-                part.cooldown = part.rage ? 60 : 80;
+                part.cooldown = 24;
             }
         }
     }
