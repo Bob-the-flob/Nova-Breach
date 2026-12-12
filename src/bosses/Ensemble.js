@@ -117,6 +117,12 @@ class Ensemble extends Boss {
                 }
             } else {
                 this.defeated = true;
+                const finalPosition = this.partPosition(part);
+                this.victoryPart = {
+                    x: finalPosition.x,
+                    y: finalPosition.y,
+                    color: part.color
+                };
             }
         }
     }
@@ -229,6 +235,32 @@ export function updateEnsembleFight() {
             continue;
         }
 
+        let intercepted = false;
+        for (let enemyIndex = state.enemyBullets.length - 1; enemyIndex >= 0; enemyIndex--) {
+            const enemyBullet = state.enemyBullets[enemyIndex];
+            const distance = Math.hypot(
+                bullet.x - enemyBullet.x,
+                bullet.y - enemyBullet.y
+            );
+            if (distance < bullet.radius + enemyBullet.radius + 4 && Math.random() < 0.1) {
+                createParticles(
+                    (bullet.x + enemyBullet.x) / 2,
+                    (bullet.y + enemyBullet.y) / 2,
+                    enemyBullet.color,
+                    6
+                );
+                state.enemyBullets.splice(enemyIndex, 1);
+                if (bullet.pierce <= 0) {
+                    state.bullets.splice(i, 1);
+                } else {
+                    bullet.pierce--;
+                }
+                intercepted = true;
+                break;
+            }
+        }
+        if (intercepted) continue;
+
         const target = boss.targetAt(bullet.x, bullet.y);
         if (!target) continue;
 
@@ -279,14 +311,20 @@ export function startEnsembleVictoryCutscene() {
     boss.cutsceneFinished = false;
     state.current = GameState.BOSS_CUTSCENE;
     state.victoryCutsceneTimer = 0;
+    state.victoryBossType = boss.type;
     state.enemyBullets = [];
     state.bullets = [];
     updateHud();
 
     sound.playExplosion(true);
     triggerShake(16);
-    createParticles(boss.x, boss.y, '#00ff66', 40);
-    createParticles(boss.x, boss.y, '#ff007f', 40);
+    const remainingHalf = boss.victoryPart || {
+        x: boss.x,
+        y: boss.y,
+        color: '#ff007f'
+    };
+    createParticles(remainingHalf.x, remainingHalf.y, remainingHalf.color, 40);
+    createParticles(remainingHalf.x, remainingHalf.y, '#00ff66', 40);
     const banner = document.getElementById('wave-banner');
     if (banner) {
         banner.textContent = 'ENSEMBLE DÉTRUIT';
@@ -322,9 +360,18 @@ export function updateEnsembleVictoryCutscene() {
         sound.playExplosion(true);
         sound.playNova();
         triggerShake(24);
-        state.shockwaves.push(new Shockwave(boss.x, boss.y, Math.max(state.width, state.height) * 0.8));
-        createParticles(boss.x, boss.y, '#00ff66', 50);
-        createParticles(boss.x, boss.y, '#ffffff', 35);
+        const remainingHalf = boss.victoryPart || {
+            x: boss.x,
+            y: boss.y,
+            color: '#ff007f'
+        };
+        state.shockwaves.push(new Shockwave(
+            remainingHalf.x,
+            remainingHalf.y,
+            Math.max(state.width, state.height) * 0.8
+        ));
+        createParticles(remainingHalf.x, remainingHalf.y, remainingHalf.color, 50);
+        createParticles(remainingHalf.x, remainingHalf.y, '#ffffff', 35);
         boss.cutsceneFinished = true;
     }
 

@@ -808,7 +808,15 @@ export function openStyleReward() {
             banner.classList.add('active');
         }
         state.current = GameState.PLAYING;
-        startWave(16);
+        if (state.victoryBossType === 'ensemble') {
+            state.bossActive = false;
+            state.boss = null;
+            state.wave = 30;
+            state.waveSpawning = false;
+            state.finalVictory = true;
+        } else {
+            startWave(16);
+        }
     };
     container.appendChild(card);
     screen.classList.remove('hidden');
@@ -870,6 +878,8 @@ export function initGame(startAfterBoss = false) {
     state.bossActive = false;
     state.boss = null;
     state.bossRewardStage = 0;
+    state.victoryBossType = null;
+    state.finalVictory = false;
     state.victoryCutsceneTimer = 0;
     
     const tierEl = document.getElementById('hud-tier');
@@ -1068,6 +1078,7 @@ function update() {
         }
         
         if (!state.waveSpawning && state.invaders.length === 0 && state.trackerQueue.length === 0) {
+            if (state.finalVictory) return;
             if (state.wave % 5 === 0) {
                 presentLevelUpChoices();
             } else {
