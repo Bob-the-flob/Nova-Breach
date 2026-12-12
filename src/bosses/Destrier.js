@@ -4,7 +4,7 @@ import { state, GameState, triggerShake } from '../state.js';
 import { sound } from '../audio.js';
 import Bullet from '../entities/Bullet.js';
 import Shockwave from '../fx/Shockwave.js';
-import { createParticles, updateHearts, updateHud } from '../main.js';
+import { applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
 
 // --- Math Helpers for Boss Hitboxes & Lasers ---
 function pointInPolygon(x, y, points) {
@@ -141,6 +141,7 @@ export function updateBossFight() {
     if (!boss || !state.player) return;
 
     state.player.update();
+    if (applyPlayerLaserDamage()) return;
 
     const phaseTwo = boss.hp < boss.maxHp * 0.5;
 
