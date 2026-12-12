@@ -60,6 +60,8 @@ export const state = {
     bossActive: false,
     boss: null,
     bossRewardStage: 0,
+    victoryBossType: null,
+    finalVictory: false,
     victoryCutsceneTimer: 0
 };
 
