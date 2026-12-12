@@ -115,7 +115,7 @@ export default class PlayerShip {
             const bulletColor = DESTRIER_SKINS[this.skinIndex].color;
             state.bullets.push(new Bullet(this.x - 26, this.y - 13, -Math.PI / 2, bulletColor, false, false, this.damageLevel * 0.75, this.pierceLevel));
             state.bullets.push(new Bullet(this.x + 26, this.y - 13, -Math.PI / 2, bulletColor, false, false, this.damageLevel * 0.75, this.pierceLevel));
-            if (this.tripleShotTimer > 0) {
+            if (this.tripleShotTimer > 0 || (this.tripleChance > 0 && Math.random() < this.tripleChance)) {
                 state.bullets.push(new Bullet(this.x, this.y - 29, -Math.PI / 2, bulletColor, false, false, this.damageLevel * 0.75, this.pierceLevel));
             }
             return;
