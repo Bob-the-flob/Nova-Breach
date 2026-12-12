@@ -8,6 +8,7 @@ import PowerUp from './entities/PowerUp.js';
 import Particle from './fx/Particle.js';
 import Shockwave from './fx/Shockwave.js';
 import { startBossFight, updateBossFight, drawBoss, startBossVictoryCutscene, updateBossVictoryCutscene } from './bosses/Destrier.js';
+import { startEnsembleFight, updateEnsembleFight, drawEnsembleBoss, startEnsembleVictoryCutscene, updateEnsembleVictoryCutscene } from './bosses/Ensemble.js';
 
 /* ==============================================================
    INITIALISATION ET CONTRÔLES HORIZONTAUX
@@ -442,6 +443,17 @@ export function applyPlayerLaserDamage() {
     }
 
     const boss = state.boss;
+    if (state.current === GameState.BOSS_FIGHT && boss?.type === 'ensemble' && !boss.defeated) {
+        const target = boss.beamTargetAt(player.x, player.y);
+        if (target) {
+            boss.damagePart(target, 0.45 * player.damageLevel);
+            if (player.laserTimer % 12 === 0) createParticles(player.x, target.y, target.color, 3);
+            updateHearts();
+            updateHud();
+            return boss.defeated;
+        }
+        return false;
+    }
     if (state.current === GameState.BOSS_FIGHT && boss && !boss.defeated
         && Math.abs(boss.x - player.x) < 60) {
         const intercepted = boss.shields.some(shield =>
@@ -474,12 +486,19 @@ const hudHearts = document.getElementById('hud-hearts');
 const hudStatus = document.getElementById('hud-status');
 const bossHealthEl = document.getElementById('boss-health');
 const bossHealthFillEl = document.getElementById('boss-health-fill');
+const bossHealthTextEl = document.getElementById('boss-health-text');
+const bossHealthTrackEl = document.querySelector('.boss-health-track');
+const ensembleHealthEl = document.getElementById('ensemble-health');
+const ensembleVioletFillEl = document.getElementById('ensemble-violet-fill');
+const ensembleRoseFillEl = document.getElementById('ensemble-rose-fill');
 
 export function updateHud() {
     if (hudScore) hudScore.textContent = state.score.toLocaleString();
     if (hudCombo) hudCombo.textContent = `x${state.combo.toFixed(1)} Combo`;
     if (hudWave) {
-        hudWave.textContent = state.bossActive ? 'Le noble Destrier' : state.wave;
+        hudWave.textContent = state.bossActive
+            ? (state.boss?.type === 'ensemble' ? 'ENSEMBLE' : 'Le noble Destrier')
+            : state.wave;
     }
     if (hudStatus) {
         if (state.player && state.player.empTimer > 0) hudStatus.classList.remove('hidden');
@@ -501,10 +520,27 @@ export function updateHud() {
     if (bossHealthEl && bossHealthFillEl) {
         if (state.bossActive && state.boss && !state.boss.defeated) {
             bossHealthEl.classList.remove('hidden');
-            const pct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100));
-            bossHealthFillEl.style.width = `${pct}%`;
+            const isEnsemble = state.boss.type === 'ensemble';
+            bossHealthTrackEl?.classList.toggle('hidden', isEnsemble);
+            ensembleHealthEl?.classList.toggle('hidden', !isEnsemble);
+            if (isEnsemble) {
+                const [violet, rose] = state.boss.parts;
+                if (bossHealthTextEl) {
+                    bossHealthTextEl.textContent = state.boss.parts.some((part) => part.rage)
+                        ? `ENSEMBLE — ${state.boss.parts.find((part) => part.rage)?.name} EN RAGE`
+                        : 'ENSEMBLE';
+                }
+                if (ensembleVioletFillEl) ensembleVioletFillEl.style.width = `${(violet.hp / violet.maxHp) * 100}%`;
+                if (ensembleRoseFillEl) ensembleRoseFillEl.style.width = `${(rose.hp / rose.maxHp) * 100}%`;
+            } else {
+                if (bossHealthTextEl) bossHealthTextEl.textContent = 'Le noble Destrier';
+                const pct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100));
+                bossHealthFillEl.style.width = `${pct}%`;
+            }
         } else {
             bossHealthEl.classList.add('hidden');
+            bossHealthTrackEl?.classList.remove('hidden');
+            ensembleHealthEl?.classList.add('hidden');
         }
     }
 }
@@ -892,6 +928,10 @@ export function startWave(waveNum) {
         startBossFight();
         return;
     }
+    if (waveNum === 30) {
+        startEnsembleFight();
+        return;
+    }
 
     const cols = Math.min(7, Math.max(4, Math.floor(state.width / 80)));
     const rows = Math.min(5, 2 + Math.floor((state.wave - 1) / 3));
@@ -965,12 +1005,15 @@ function update() {
     if (state.current === GameState.GAMEOVER || state.current === GameState.MENU) return;
     
     if (state.current === GameState.BOSS_FIGHT) {
-        updateBossFight();
+        if (state.boss?.type === 'ensemble') updateEnsembleFight();
+        else updateBossFight();
         return;
     }
     
     if (state.current === GameState.BOSS_CUTSCENE) {
-        const finished = updateBossVictoryCutscene();
+        const finished = state.boss?.type === 'ensemble'
+            ? updateEnsembleVictoryCutscene()
+            : updateBossVictoryCutscene();
         if (finished) {
             state.boss = null;
             state.bossActive = false;
@@ -1275,7 +1318,10 @@ function draw() {
     for (let b of state.bullets) b.draw();
     for (let eb of state.enemyBullets) eb.draw();
     for (let inv of state.invaders) inv.draw();
-    if (state.bossActive) drawBoss();
+    if (state.bossActive) {
+        if (state.boss?.type === 'ensemble') drawEnsembleBoss();
+        else drawBoss();
+    }
     
     if (state.player && (state.current === GameState.PLAYING || state.current === GameState.UPGRADING || state.current === GameState.PAUSED || state.current === GameState.BOSS_FIGHT || state.current === GameState.BOSS_CUTSCENE)) {
         state.player.draw();
