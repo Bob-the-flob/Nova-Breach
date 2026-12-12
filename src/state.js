@@ -33,6 +33,7 @@ export const state = {
     
     // Game Entities
     player: null,
+    selectedShip: localStorage.getItem('neon_invaders_selected_ship') === 'destrier' ? 'destrier' : 'nova',
     bullets: [],
     enemyBullets: [],
     invaders: [],

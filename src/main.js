@@ -1,7 +1,7 @@
 // src/main.js
 import { GameState, state, triggerShake } from './state.js';
 import { sound } from './audio.js';
-import { SHIP_SKINS, STYLE_UPGRADE, RANDOM_UPGRADE_POOL } from './config.js';
+import { DESTRIER_SKINS, DESTRIER_STYLE_UPGRADE, SHIP_SKINS, STYLE_UPGRADE, RANDOM_UPGRADE_POOL } from './config.js';
 import PlayerShip from './entities/Player.js';
 import Invader from './entities/Invader.js';
 import PowerUp from './entities/PowerUp.js';
@@ -25,6 +25,10 @@ let startupBossRewardActive = false;
 
 const TOP_RUNS_KEY = 'neon_invaders_top_runs';
 const BOSS_DEFEATED_KEY = 'neon_invaders_boss_defeated';
+const UNLOCKED_SHIPS_KEY = 'neon_invaders_unlocked_ships';
+const SELECTED_SHIP_KEY = 'neon_invaders_selected_ship';
+let shipSelectionContext = 'start';
+let startAfterBossSelection = false;
 
 function getTopRuns() {
     const savedRuns = localStorage.getItem(TOP_RUNS_KEY);
@@ -70,6 +74,26 @@ function updateStartOptions() {
     renderTopRuns();
 }
 
+function getUnlockedShips() {
+    if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') {
+        localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(['nova', 'destrier']));
+    }
+    try {
+        const unlocked = JSON.parse(localStorage.getItem(UNLOCKED_SHIPS_KEY) || '["nova"]');
+        return Array.isArray(unlocked) && unlocked.includes('destrier')
+            ? ['nova', 'destrier']
+            : ['nova'];
+    } catch (error) {
+        console.warn('Unable to read saved ship unlocks.', error);
+        return ['nova'];
+    }
+}
+
+function saveSelectedShip(shipType) {
+    state.selectedShip = shipType;
+    localStorage.setItem(SELECTED_SHIP_KEY, shipType);
+}
+
 function saveTopRun() {
     const runs = getTopRuns();
     runs.push({
@@ -85,6 +109,7 @@ function saveTopRun() {
 
 function markBossDefeated() {
     localStorage.setItem(BOSS_DEFEATED_KEY, 'true');
+    localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(['nova', 'destrier']));
     updateStartOptions();
 }
 
@@ -334,6 +359,11 @@ export function createParticles(x, y, color, count = 20) {
 export function triggerNova() {
     if (state.player && state.player.novaCharge >= 98) {
         state.player.novaCharge = 0;
+        if (state.player.shipType === 'destrier') {
+            state.player.laserTimer = 180;
+            sound.playAbility();
+            return;
+        }
         sound.playNova();
         triggerShake(20);
         state.shockwaves.push(new Shockwave(state.player.x, state.player.y, Math.max(state.width, state.height)));
@@ -380,6 +410,59 @@ export function addScore(pts) {
     updateHud();
 }
 
+export function applyPlayerLaserDamage() {
+    const player = state.player;
+    if (!player || player.shipType !== 'destrier' || player.laserTimer <= 0) return false;
+
+    const beamWidth = 7;
+    for (let i = state.invaders.length - 1; i >= 0; i--) {
+        const invader = state.invaders[i];
+        if (invader.y > player.y || Math.abs(invader.x - player.x) > invader.radius + beamWidth) continue;
+
+        invader.hp -= 0.45 * player.damageLevel;
+        if (player.laserTimer % 12 === 0) createParticles(player.x, invader.y, '#ff007f', 2);
+        if (invader.hp > 0) continue;
+
+        sound.playExplosion(invader.type === 'tank' || invader.type === 'battery');
+        createParticles(invader.x, invader.y, invader.color, 18);
+        addScore(invader.points);
+        state.kills++;
+        if (invader.type === 'battery') {
+            state.powerups.push(new PowerUp(invader.x, invader.y, 'battery'));
+        } else if (Math.random() < 0.18) {
+            state.powerups.push(new PowerUp(invader.x, invader.y));
+        }
+        if (invader.type === 'splitter') {
+            state.invaders.push(
+                new Invader(invader.x - 16, invader.y, 'mini_drone', state.wave),
+                new Invader(invader.x + 16, invader.y, 'mini_drone', state.wave)
+            );
+        }
+        state.invaders.splice(i, 1);
+    }
+
+    const boss = state.boss;
+    if (state.current === GameState.BOSS_FIGHT && boss && !boss.defeated
+        && Math.abs(boss.x - player.x) < 60) {
+        const intercepted = boss.shields.some(shield =>
+            Math.abs(shield.x - player.x) < shield.radius + beamWidth
+            && shield.y < player.y
+            && shield.y > boss.y - 80
+        );
+        if (!intercepted) {
+            boss.takeDamage(0.45 * player.damageLevel);
+            if (player.laserTimer % 12 === 0) createParticles(player.x, boss.y + 35, '#ff007f', 3);
+            updateHearts();
+            updateHud();
+            if (boss.hp <= 0) {
+                startBossVictoryCutscene();
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* ==============================================================
    UI, HUD, AND SCREENS
    ============================================================== */
@@ -406,6 +489,8 @@ export function updateHud() {
         hudNovaFill.style.width = `${state.player ? state.player.novaCharge : 0}%`;
     }
     if (touchNovaBtn) {
+        const abilityLabel = touchNovaBtn.querySelector('span');
+        if (abilityLabel) abilityLabel.textContent = state.player?.shipType === 'destrier' ? 'LASER' : 'NOVA';
         touchNovaBtn.classList.remove('boss-disabled');
         if (state.player && state.player.novaCharge >= 98) {
             touchNovaBtn.classList.add('ready');
@@ -422,6 +507,40 @@ export function updateHud() {
             bossHealthEl.classList.add('hidden');
         }
     }
+}
+
+function getActiveStyleUpgrade() {
+    return state.player?.shipType === 'destrier' ? DESTRIER_STYLE_UPGRADE : STYLE_UPGRADE;
+}
+
+function getActiveShipSkins() {
+    return state.player?.shipType === 'destrier' ? DESTRIER_SKINS : SHIP_SKINS;
+}
+
+function createActiveStyleCard() {
+    const styleUpgrade = getActiveStyleUpgrade();
+    const skins = getActiveShipSkins();
+    const currentSkinIdx = state.player ? state.player.skinIndex : 0;
+    const isMaxed = currentSkinIdx >= skins.length - 1;
+    const styleCard = document.createElement('div');
+    styleCard.className = 'upgrade-card style-card' + (isMaxed ? ' maxed' : '');
+    styleCard.innerHTML = `
+       <div class="upgrade-icon" style="background: rgba(255, 234, 0, 0.15); border-color: #ffea00;">${styleUpgrade.icon}</div>
+       <div class="upgrade-info">
+          <div class="upgrade-title">
+             <span>${styleUpgrade.name}</span>
+             <span class="upgrade-level-badge">${isMaxed ? 'MAX' : `Châssis ${currentSkinIdx + 2}/10`}</span>
+          </div>
+          <div class="upgrade-desc" style="color: #f1f5f9;">${styleUpgrade.getDesc(currentSkinIdx)}</div>
+       </div>
+    `;
+    if (!isMaxed) {
+        styleCard.onclick = () => {
+            styleUpgrade.apply(state.player);
+            closeUpgradeScreen();
+        };
+    }
+    return styleCard;
 }
 
 export function updateHearts() {
@@ -451,28 +570,7 @@ export function presentLevelUpChoices() {
     if (!container) return;
     container.innerHTML = '';
     
-    const currentSkinIdx = state.player ? state.player.skinIndex : 0;
-    const isMaxed = currentSkinIdx >= SHIP_SKINS.length - 1;
-    
-    const styleCard = document.createElement('div');
-    styleCard.className = 'upgrade-card style-card' + (isMaxed ? ' maxed' : '');
-    styleCard.innerHTML = `
-       <div class="upgrade-icon" style="background: rgba(255, 234, 0, 0.15); border-color: #ffea00;">${STYLE_UPGRADE.icon}</div>
-       <div class="upgrade-info">
-          <div class="upgrade-title">
-             <span>${STYLE_UPGRADE.name}</span>
-             <span class="upgrade-level-badge">${isMaxed ? 'MAX' : `Châssis ${currentSkinIdx + 2}/10`}</span>
-          </div>
-          <div class="upgrade-desc" style="color: #f1f5f9;">${STYLE_UPGRADE.getDesc(currentSkinIdx)}</div>
-       </div>
-    `;
-    if (!isMaxed) {
-        styleCard.onclick = () => {
-            STYLE_UPGRADE.apply(state.player);
-            closeUpgradeScreen();
-        };
-    }
-    container.appendChild(styleCard);
+    container.appendChild(createActiveStyleCard());
  
     const shuffled = [...RANDOM_UPGRADE_POOL].sort(() => Math.random() - 0.5);
     const choices = shuffled.slice(0, 3);
@@ -501,6 +599,7 @@ export function presentLevelUpChoices() {
     if (subTitle) subTitle.textContent = `FIN DE LA VAGUE ${state.wave} — AMÉLIORATION DISPONIBLE`;
     const lvlScreen = document.getElementById('levelup-screen');
     if (lvlScreen) lvlScreen.classList.remove('hidden');
+    document.getElementById('change-ship-btn')?.classList.remove('hidden');
 }
  
 export function selectRandomUpgrade(upg) {
@@ -598,6 +697,7 @@ export function openBossRewards() {
     if (!screen || !container || !subtitle) return;
  
     container.innerHTML = '';
+    document.getElementById('change-ship-btn')?.classList.remove('hidden');
     subtitle.textContent = state.bossRewardStage === 0
         ? 'RÉCOMPENSE BOSS — CHOISISSEZ VOTRE 1ER AMÉLIORATION'
         : 'RÉCOMPENSE BOSS — CHOISISSEZ VOTRE 2E AMÉLIORATION';
@@ -632,22 +732,25 @@ export function openStyleReward() {
     if (!screen || !container || !subtitle) return;
  
     container.innerHTML = '';
+    document.getElementById('change-ship-btn')?.classList.remove('hidden');
     subtitle.textContent = 'RÉCOMPENSE BOSS — CHOISISSEZ VOTRE STYLE GRATUIT';
-    const maxed = state.player.skinIndex >= SHIP_SKINS.length - 1;
+    const styleUpgrade = getActiveStyleUpgrade();
+    const skins = getActiveShipSkins();
+    const maxed = state.player.skinIndex >= skins.length - 1;
  
     const card = document.createElement('div');
     card.className = 'upgrade-card style-card' + (maxed ? ' maxed' : '');
     card.innerHTML = `
-       <div class="upgrade-icon" style="background: rgba(255, 234, 0, 0.15); border-color: #ffea00;">${STYLE_UPGRADE.icon}</div>
+       <div class="upgrade-icon" style="background: rgba(255, 234, 0, 0.15); border-color: #ffea00;">${styleUpgrade.icon}</div>
        <div class="upgrade-info">
            <div class="upgrade-title">
-              <span>${STYLE_UPGRADE.name}</span>
+              <span>${styleUpgrade.name}</span>
               <span class="upgrade-level-badge">${maxed ? 'MAX' : `Châssis ${state.player.skinIndex + 2}/10`}</span>
            </div>
-           <div class="upgrade-desc">${STYLE_UPGRADE.getDesc(state.player.skinIndex)}</div>
+           <div class="upgrade-desc">${styleUpgrade.getDesc(state.player.skinIndex)}</div>
        </div>`;
     card.onclick = () => {
-        if (!maxed) STYLE_UPGRADE.apply(state.player);
+        if (!maxed) styleUpgrade.apply(state.player);
         const lvlScreen = document.getElementById('levelup-screen');
         if (lvlScreen) lvlScreen.classList.add('hidden');
         state.bossRewardStage = 0;
@@ -710,6 +813,7 @@ export function initGame(startAfterBoss = false) {
     const startingWave = state.developerMode ? state.developerStartWave : (startAfterBoss ? 16 : 1);
     resize();
     sound.init();
+    if (!getUnlockedShips().includes(state.selectedShip)) saveSelectedShip('nova');
     state.player = new PlayerShip();
     state.bullets = [];
     state.enemyBullets = [];
@@ -733,8 +837,8 @@ export function initGame(startAfterBoss = false) {
     state.victoryCutsceneTimer = 0;
     
     const tierEl = document.getElementById('hud-tier');
-    if (tierEl && typeof SHIP_SKINS !== 'undefined' && SHIP_SKINS.length > 0) {
-        tierEl.textContent = SHIP_SKINS[0].name;
+    if (tierEl && SHIP_SKINS.length > 0) {
+        tierEl.textContent = state.player.shipType === 'destrier' ? DESTRIER_SKINS[0].name : SHIP_SKINS[0].name;
     }
     state.score = 0;
     state.combo = 1.0;
@@ -888,6 +992,7 @@ function update() {
         }
         
         state.player.update();
+        applyPlayerLaserDamage();
         if (hudNovaFill) hudNovaFill.style.width = `${state.player.novaCharge}%`;
         
         if (touchNovaBtn) {
@@ -1184,10 +1289,54 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);
 }
 
+function openShipSelection(context, startAfterBoss = false) {
+    shipSelectionContext = context;
+    startAfterBossSelection = startAfterBoss;
+    const screen = document.getElementById('ship-selection-screen');
+    const options = document.getElementById('ship-selection-options');
+    const cancelButton = document.getElementById('ship-selection-cancel-btn');
+    if (!screen || !options) return;
+
+    options.innerHTML = '';
+    getUnlockedShips().forEach((shipType) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-secondary ship-option';
+        button.textContent = shipType === 'nova' ? 'Classe : Nova' : 'Classe : Destrier';
+        button.setAttribute('aria-pressed', String(state.selectedShip === shipType));
+        button.addEventListener('click', () => {
+            saveSelectedShip(shipType);
+            screen.classList.add('hidden');
+            if (shipSelectionContext === 'upgrade') {
+                state.player?.setShipType(shipType);
+                updateHud();
+                const subtitle = document.getElementById('levelup-subtitle');
+                if (state.current === GameState.BOSS_REWARDS && subtitle?.textContent.includes('STYLE GRATUIT')) {
+                    openStyleReward();
+                } else if (state.current === GameState.UPGRADING) {
+                    const styleCard = document.querySelector('#upgrades-container .style-card');
+                    styleCard?.replaceWith(createActiveStyleCard());
+                }
+            } else {
+                initGame(startAfterBossSelection);
+            }
+        });
+        options.appendChild(button);
+    });
+    if (cancelButton) cancelButton.classList.toggle('hidden', context === 'upgrade');
+    if (context === 'start') document.getElementById('start-screen')?.classList.add('hidden');
+    screen.classList.remove('hidden');
+}
+
 function bindGameEvents() {
-    document.getElementById('start-btn')?.addEventListener('click', () => initGame());
+    document.getElementById('start-btn')?.addEventListener('click', () => openShipSelection('start'));
     document.getElementById('post-boss-start-btn')?.addEventListener('click', () => {
-        if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') initGame(true);
+        if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') openShipSelection('start', true);
+    });
+    document.getElementById('change-ship-btn')?.addEventListener('click', () => openShipSelection('upgrade'));
+    document.getElementById('ship-selection-cancel-btn')?.addEventListener('click', () => {
+        document.getElementById('ship-selection-screen')?.classList.add('hidden');
+        if (shipSelectionContext === 'start') document.getElementById('start-screen')?.classList.remove('hidden');
     });
     document.getElementById('restart-btn')?.addEventListener('click', () => initGame());
     document.getElementById('pause-btn')?.addEventListener('click', togglePause);

@@ -15,6 +15,19 @@ export const SHIP_SKINS = [
     { name: 'MK-X MONARQUE DIVIN', color: '#ffd700', accent: '#ffffff' }
 ];
 
+export const DESTRIER_SKINS = [
+    { name: 'DESTRIER — AUBE', color: '#ff007f', accent: '#ff2a2a' },
+    { name: 'DESTRIER — NÉBULEUSE', color: '#b042ff', accent: '#ff00bb' },
+    { name: 'DESTRIER — AZUR', color: '#00f0ff', accent: '#0088ff' },
+    { name: 'DESTRIER — SOLAIRE', color: '#ffea00', accent: '#ff6600' },
+    { name: 'DESTRIER — TOXIQUE', color: '#55ff77', accent: '#00aa55' },
+    { name: 'DESTRIER — SPECTRE', color: '#b9c9ff', accent: '#6677ff' },
+    { name: 'DESTRIER — BRAISE', color: '#ff6633', accent: '#ff0055' },
+    { name: 'DESTRIER — GLACIER', color: '#ffffff', accent: '#00f0ff' },
+    { name: 'DESTRIER — ÉCLIPSE', color: '#ff00bb', accent: '#ffea00' },
+    { name: 'DESTRIER — MONARQUE', color: '#ffd700', accent: '#ffffff' }
+];
+
 export const STYLE_UPGRADE = {
     id: 'ship_skin',
     name: 'Style & Évolution Châssis',
@@ -38,6 +51,24 @@ export const STYLE_UPGRADE = {
     }
 };
 
+export const DESTRIER_STYLE_UPGRADE = {
+    id: 'destrier_skin',
+    name: 'Style du Destrier',
+    icon: '✨',
+    getDesc: (currentLvl) => currentLvl >= DESTRIER_SKINS.length - 1
+        ? `Style maximum atteint : ${DESTRIER_SKINS[DESTRIER_SKINS.length - 1].name}`
+        : `Style suivant : ${DESTRIER_SKINS[currentLvl + 1].name}`,
+    apply: (player) => {
+        if (player && player.skinIndex < DESTRIER_SKINS.length - 1) {
+            player.skinIndex++;
+            const tierEl = document.getElementById('hud-tier');
+            if (tierEl) tierEl.textContent = DESTRIER_SKINS[player.skinIndex].name;
+            sound.playLevelUp();
+            createParticles(player.x, player.y, DESTRIER_SKINS[player.skinIndex].color, 45);
+        }
+    }
+};
+
 export const RANDOM_UPGRADE_POOL = [
     {
         id: 'fire_rate',
@@ -45,7 +76,11 @@ export const RANDOM_UPGRADE_POOL = [
         icon: '⚡',
         baseDesc: 'Réduit le délai entre chaque tir',
         getDesc: (lvl) => `Augmente la cadence de tir de ${(lvl * 8)}%`,
-        apply: (player, lvl) => { player.baseFireInterval = Math.max(5, 11 - Math.floor(lvl * 0.7)); }
+        apply: (player, lvl) => {
+            const baseInterval = player.shipType === 'destrier' ? 16 : 11;
+            const minInterval = player.shipType === 'destrier' ? 8 : 5;
+            player.baseFireInterval = Math.max(minInterval, baseInterval - Math.floor(lvl * 0.7));
+        }
     },
     {
         id: 'bullet_pierce',
