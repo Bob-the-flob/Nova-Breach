@@ -26,10 +26,11 @@ let startupBossRewardActive = false;
 
 const TOP_RUNS_KEY = 'neon_invaders_top_runs';
 const BOSS_DEFEATED_KEY = 'neon_invaders_boss_defeated';
+const ENSEMBLE_DEFEATED_KEY = 'neon_invaders_ensemble_defeated';
 const UNLOCKED_SHIPS_KEY = 'neon_invaders_unlocked_ships';
 const SELECTED_SHIP_KEY = 'neon_invaders_selected_ship';
 let shipSelectionContext = 'start';
-let startAfterBossSelection = false;
+let startWaveSelection = 1;
 
 function getTopRuns() {
     const savedRuns = localStorage.getItem(TOP_RUNS_KEY);
@@ -69,9 +70,12 @@ function renderTopRuns() {
 function updateStartOptions() {
     const startButton = document.getElementById('start-btn');
     const postBossButton = document.getElementById('post-boss-start-btn');
+    const postEnsembleButton = document.getElementById('post-ensemble-start-btn');
     const bossDefeated = localStorage.getItem(BOSS_DEFEATED_KEY) === 'true';
+    const ensembleDefeated = localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true';
     if (startButton) startButton.textContent = bossDefeated ? 'COMMENCER VAGUE 1' : 'ENGAGER LE COMBAT';
     postBossButton?.classList.toggle('hidden', !bossDefeated);
+    postEnsembleButton?.classList.toggle('hidden', !ensembleDefeated);
     renderTopRuns();
 }
 
@@ -673,14 +677,14 @@ function continueStartupPreparation() {
 
     const checkpoint = startupCheckpoints.shift();
     state.wave = checkpoint;
-    startupBossRewardActive = checkpoint === 15;
+    startupBossRewardActive = checkpoint === 15 || checkpoint === 30;
     state.invaders = [];
     state.enemyBullets = [];
     state.bullets = [];
     state.trackerQueue = [];
     updateHud();
 
-    if (checkpoint === 15) {
+    if (startupBossRewardActive) {
         state.bossRewardStage = 0;
         state.current = GameState.BOSS_REWARDS;
         openBossRewards();
@@ -701,6 +705,16 @@ export function showVictoryScreen() {
     markBossDefeated();
     const el = document.getElementById('victory-screen');
     const timeEl = document.getElementById('victory-time');
+    const subtitleEl = document.getElementById('victory-subtitle');
+    if (state.victoryBossType === 'ensemble') {
+        localStorage.setItem(ENSEMBLE_DEFEATED_KEY, 'true');
+        updateStartOptions();
+    }
+    if (subtitleEl) {
+        subtitleEl.textContent = state.victoryBossType === 'ensemble'
+            ? 'Ensemble est vaincu !'
+            : 'Le noble Destrier est vaincu !';
+    }
     if (el) el.classList.remove('hidden');
     if (timeEl) timeEl.textContent = formatTime(state.totalPlaySeconds);
 }
@@ -811,9 +825,9 @@ export function openStyleReward() {
         if (state.victoryBossType === 'ensemble') {
             state.bossActive = false;
             state.boss = null;
-            state.wave = 30;
+            state.finalVictory = false;
             state.waveSpawning = false;
-            state.finalVictory = true;
+            startWave(31);
         } else {
             startWave(16);
         }
@@ -853,8 +867,10 @@ export function endGame() {
     if (goScreen) goScreen.classList.remove('hidden');
 }
 
-export function initGame(startAfterBoss = false) {
-    const startingWave = state.developerMode ? state.developerStartWave : (startAfterBoss ? 16 : 1);
+export function initGame(startAtWave = null) {
+    const startingWave = state.developerMode
+        ? state.developerStartWave
+        : (startAtWave ?? 1);
     resize();
     sound.init();
     if (!getUnlockedShips().includes(state.selectedShip)) saveSelectedShip('nova');
@@ -906,7 +922,7 @@ export function initGame(startAfterBoss = false) {
     
     state.current = GameState.PLAYING;
     updateDeveloperModeIndicator();
-    if (state.developerMode || startAfterBoss) {
+    if (state.developerMode || startingWave > 1) {
         startupTarget = startingWave;
         startupCheckpoints = [];
         for (let checkpoint = 5; checkpoint < startingWave; checkpoint += 5) {
@@ -1346,9 +1362,9 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);
 }
 
-function openShipSelection(context, startAfterBoss = false) {
+function openShipSelection(context, startAtWave = 1) {
     shipSelectionContext = context;
-    startAfterBossSelection = startAfterBoss;
+    startWaveSelection = startAtWave;
     const screen = document.getElementById('ship-selection-screen');
     const options = document.getElementById('ship-selection-options');
     const cancelButton = document.getElementById('ship-selection-cancel-btn');
@@ -1375,7 +1391,7 @@ function openShipSelection(context, startAfterBoss = false) {
                     styleCard?.replaceWith(createActiveStyleCard());
                 }
             } else {
-                initGame(startAfterBossSelection);
+                initGame(startWaveSelection);
             }
         });
         options.appendChild(button);
@@ -1388,7 +1404,10 @@ function openShipSelection(context, startAfterBoss = false) {
 function bindGameEvents() {
     document.getElementById('start-btn')?.addEventListener('click', () => openShipSelection('start'));
     document.getElementById('post-boss-start-btn')?.addEventListener('click', () => {
-        if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') openShipSelection('start', true);
+        if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') openShipSelection('start', 16);
+    });
+    document.getElementById('post-ensemble-start-btn')?.addEventListener('click', () => {
+        if (localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true') openShipSelection('start', 31);
     });
     document.getElementById('change-ship-btn')?.addEventListener('click', () => openShipSelection('upgrade'));
     document.getElementById('ship-selection-cancel-btn')?.addEventListener('click', () => {
