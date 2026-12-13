@@ -309,6 +309,8 @@ export function startEnsembleVictoryCutscene() {
     boss.defeated = true;
     boss.stopped = true;
     boss.cutsceneFinished = false;
+    boss.coreX = boss.x;
+    boss.coreY = boss.y;
     state.current = GameState.BOSS_CUTSCENE;
     state.victoryCutsceneTimer = 0;
     state.victoryBossType = boss.type;
@@ -338,6 +340,7 @@ export function updateEnsembleVictoryCutscene() {
     if (!boss) return true;
 
     state.victoryCutsceneTimer++;
+    boss.coreY += 7;
     if (state.player) {
         state.player.fireTimer = 0;
         state.player.invulnerableTimer = 10;
@@ -375,7 +378,9 @@ export function updateEnsembleVictoryCutscene() {
         boss.cutsceneFinished = true;
     }
 
-    return boss.cutsceneFinished && state.shockwaves.length === 0;
+    return boss.cutsceneFinished
+        && state.shockwaves.length === 0
+        && boss.coreY > state.height + 24;
 }
 
 export function drawEnsembleBoss() {
@@ -483,9 +488,11 @@ export function drawEnsembleBoss() {
     ctx.lineWidth = 2.5;
     ctx.shadowColor = '#00ff66';
     ctx.shadowBlur = 22;
+    const coreX = boss.coreX ?? boss.x;
+    const coreY = boss.coreY ?? boss.y;
     for (const radius of [19, 15, 11, 7]) {
         ctx.beginPath();
-        ctx.arc(boss.x, boss.y, radius + Math.sin(boss.tick * 0.1) * 1.2, 0, Math.PI * 2);
+        ctx.arc(coreX, coreY, radius + Math.sin(boss.tick * 0.1) * 1.2, 0, Math.PI * 2);
         ctx.strokeStyle = radius === 19 ? '#ffea00' : '#00ff66';
         if (radius === 7) ctx.fill();
         ctx.stroke();
