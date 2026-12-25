@@ -1,5 +1,5 @@
 // src/main.js
-import { GameState, state, triggerShake } from './state.js';
+import { GameState, SCREEN_LIMIT_BREAK_WAVE, isScreenLimitDestroyed, state, triggerShake } from './state.js';
 import { sound } from './audio.js';
 import { DESTRIER_SKINS, DESTRIER_STYLE_UPGRADE, SHIP_SKINS, STYLE_UPGRADE, RANDOM_UPGRADE_POOL } from './config.js';
 import PlayerShip from './entities/Player.js';
@@ -929,7 +929,7 @@ export function initGame(startAtWave = null) {
     state.totalPlaySeconds = 0;
     state.bossActive = false;
     state.boss = null;
-    state.cadranScreenLimitDestroyed = false;
+    state.cadranScreenLimitDestroyed = startingWave >= SCREEN_LIMIT_BREAK_WAVE;
     state.bossRewardStage = 0;
     state.victoryBossType = null;
     state.finalVictory = false;
@@ -1357,7 +1357,7 @@ function draw() {
     state.ctx.stroke();
     state.ctx.restore();
 
-    if (!state.cadranScreenLimitDestroyed) {
+    if (!isScreenLimitDestroyed()) {
         state.ctx.save();
         state.ctx.strokeStyle = 'rgba(0, 240, 255, 0.15)';
         state.ctx.setLineDash([8, 8]);

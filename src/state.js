@@ -66,6 +66,14 @@ export const state = {
     victoryCutsceneTimer: 0
 };
 
+// Cadran shatters the mid-screen limit for good: from this wave on, the
+// playfield is never split in half again (even on a fresh run starting there).
+export const SCREEN_LIMIT_BREAK_WAVE = 46;
+
+export function isScreenLimitDestroyed() {
+    return state.cadranScreenLimitDestroyed || state.wave >= SCREEN_LIMIT_BREAK_WAVE;
+}
+
 export function triggerShake(amt) {
     state.shake = Math.max(state.shake, amt);
 }
