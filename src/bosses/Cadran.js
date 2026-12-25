@@ -70,18 +70,22 @@ class Cadran extends Boss {
     shieldSegments(phaseTwo) {
         const hands = this.handSegments();
         const shieldHands = phaseTwo ? hands : [hands[0]];
-        const length = 34 * this.scale();
         return shieldHands.map((hand) => {
+            const thickness = (phaseTwo ? 20 : 14) * this.scale();
+            const length = (phaseTwo ? 62 : 42) * this.scale();
             const angle = hand.angle + Math.PI / 2;
             const halfLength = length / 2;
+            const shieldCenterRadius = this.outerRadius() + thickness / 2;
+            const shieldX = this.x + Math.cos(hand.angle) * shieldCenterRadius;
+            const shieldY = this.y + Math.sin(hand.angle) * shieldCenterRadius;
             return {
                 angle: hand.angle,
                 length,
-                thickness: 12 * this.scale(),
-                x1: hand.x - Math.cos(angle) * halfLength,
-                y1: hand.y - Math.sin(angle) * halfLength,
-                x2: hand.x + Math.cos(angle) * halfLength,
-                y2: hand.y + Math.sin(angle) * halfLength
+                thickness,
+                x1: shieldX - Math.cos(angle) * halfLength,
+                y1: shieldY - Math.sin(angle) * halfLength,
+                x2: shieldX + Math.cos(angle) * halfLength,
+                y2: shieldY + Math.sin(angle) * halfLength
             };
         });
     }
@@ -118,18 +122,48 @@ class Cadran extends Boss {
         sound.playAbility();
     }
 
-    laserSegments() {
+    laserSegments(phaseTwo = this.laserPhaseTwo ?? (this.hp < this.maxHp * 0.5)) {
         const hands = this.handSegments();
-        const laserHands = [hands[0]];
+        const laserHands = phaseTwo ? hands : [hands[0]];
         const length = Math.hypot(state.width, state.height) * 1.5;
-        return laserHands.map((hand) => ({
+        const lasers = laserHands.map((hand) => ({
             x1: hand.x,
             y1: hand.y,
             x2: hand.x + Math.cos(hand.angle) * length,
             y2: hand.y + Math.sin(hand.angle) * length,
             width: 22,
-            color: this.laserPhaseTwo ? '#ffea00' : '#00f0ff'
+            color: phaseTwo ? '#ffea00' : '#00f0ff'
         }));
+
+        if (lasers.length === 2) {
+            const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+            const first = lasers[0];
+            const second = lasers[1];
+            const ux = Math.cos(this.handSegments()[0].angle);
+            const uy = Math.sin(this.handSegments()[0].angle);
+            const secondHand = this.handSegments()[1];
+            const vx = Math.cos(secondHand.angle);
+            const vy = Math.sin(secondHand.angle);
+            const wx = second.x1 - first.x1;
+            const wy = second.y1 - first.y1;
+            const denominator = cross(ux, uy, vx, vy);
+
+            if (Math.abs(denominator) > 0.0001) {
+                const firstDistance = cross(wx, wy, vx, vy) / denominator;
+                const secondDistance = cross(wx, wy, ux, uy) / denominator;
+                if (firstDistance > 0 && secondDistance > 0) {
+                    const gap = 8;
+                    const safeFirstDistance = Math.max(0, firstDistance - gap);
+                    const safeSecondDistance = Math.max(0, secondDistance - gap);
+                    first.x2 = first.x1 + ux * Math.min(length, safeFirstDistance);
+                    first.y2 = first.y1 + uy * Math.min(length, safeFirstDistance);
+                    second.x2 = second.x1 + vx * Math.min(length, safeSecondDistance);
+                    second.y2 = second.y1 + vy * Math.min(length, safeSecondDistance);
+                }
+            }
+        }
+
+        return lasers;
     }
 
     firePendulumSpiral(phaseTwo) {
