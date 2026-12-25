@@ -1,5 +1,5 @@
 import Boss from './Boss.js';
-import { state, GameState, triggerShake } from '../state.js';
+import { state, GameState, isScreenLimitDestroyed, triggerShake } from '../state.js';
 import { sound } from '../audio.js';
 import Bullet from '../entities/Bullet.js';
 import Shockwave from '../fx/Shockwave.js';
@@ -33,7 +33,7 @@ class Cadran extends Boss {
         this.laserCooldown = 290;
         this.laserWarning = 0;
         this.laserActive = 0;
-        this.screenLimitBreakDuration = 90;
+        this.screenLimitBreakDuration = 150;
         this.screenLimitBreakTimer = 0;
         this.cutsceneDetonated = false;
         this.detachedSegments = [];
@@ -99,7 +99,8 @@ class Cadran extends Boss {
 
     updateMotion(phaseTwo) {
         const rotationSpeed = (phaseTwo ? 0.027 : 0.02) * this.rotationDir;
-        this.rotation = (this.rotation + rotationSpeed + TAU) % TAU;
+        // Keep whole turns: the counter-rotating hand turns only 0.72 times per revolution.
+        this.rotation += rotationSpeed;
         this.tick++;
 
         const margin = this.outerRadius() + 16;
@@ -118,6 +119,7 @@ class Cadran extends Boss {
     beginLaserSweep(phaseTwo) {
         this.laserWarning = 75;
         this.laserActive = 0;
+        // Lock in which hands were telegraphed, not their positions.
         this.laserPhaseTwo = phaseTwo;
         sound.playAbility();
     }
@@ -126,7 +128,7 @@ class Cadran extends Boss {
         const hands = this.handSegments();
         const laserHands = phaseTwo ? hands : [hands[0]];
         const length = Math.hypot(state.width, state.height) * 1.5;
-        const lasers = laserHands.map((hand) => ({
+        return laserHands.map((hand) => ({
             x1: hand.x,
             y1: hand.y,
             x2: hand.x + Math.cos(hand.angle) * length,
@@ -134,36 +136,6 @@ class Cadran extends Boss {
             width: 22,
             color: phaseTwo ? '#ffea00' : '#00f0ff'
         }));
-
-        if (lasers.length === 2) {
-            const cross = (ax, ay, bx, by) => ax * by - ay * bx;
-            const first = lasers[0];
-            const second = lasers[1];
-            const ux = Math.cos(this.handSegments()[0].angle);
-            const uy = Math.sin(this.handSegments()[0].angle);
-            const secondHand = this.handSegments()[1];
-            const vx = Math.cos(secondHand.angle);
-            const vy = Math.sin(secondHand.angle);
-            const wx = second.x1 - first.x1;
-            const wy = second.y1 - first.y1;
-            const denominator = cross(ux, uy, vx, vy);
-
-            if (Math.abs(denominator) > 0.0001) {
-                const firstDistance = cross(wx, wy, vx, vy) / denominator;
-                const secondDistance = cross(wx, wy, ux, uy) / denominator;
-                if (firstDistance > 0 && secondDistance > 0) {
-                    const gap = 8;
-                    const safeFirstDistance = Math.max(0, firstDistance - gap);
-                    const safeSecondDistance = Math.max(0, secondDistance - gap);
-                    first.x2 = first.x1 + ux * Math.min(length, safeFirstDistance);
-                    first.y2 = first.y1 + uy * Math.min(length, safeFirstDistance);
-                    second.x2 = second.x1 + vx * Math.min(length, safeSecondDistance);
-                    second.y2 = second.y1 + vy * Math.min(length, safeSecondDistance);
-                }
-            }
-        }
-
-        return lasers;
     }
 
     firePendulumSpiral(phaseTwo) {
@@ -205,8 +177,18 @@ class Cadran extends Boss {
                 this.laserActive = 110;
             }
         } else if (this.laserActive > 0) {
+            this.laserActive--;
+        } else {
+            this.laserCooldown--;
+            if (this.laserCooldown <= 0) {
+                this.beginLaserSweep(phaseTwo);
+                this.laserCooldown = phaseTwo ? 250 : 330;
+            }
+        }
+
+        if (this.laserActive > 0 && state.player) {
             for (const laser of this.laserSegments()) {
-                if (state.player && pointNearSegment(
+                if (pointNearSegment(
                     state.player.x,
                     state.player.y,
                     laser.x1,
@@ -218,13 +200,6 @@ class Cadran extends Boss {
                     state.player.takeDamage();
                     if (state.current === GameState.GAMEOVER) return;
                 }
-            }
-            this.laserActive--;
-        } else {
-            this.laserCooldown--;
-            if (this.laserCooldown <= 0) {
-                this.beginLaserSweep(phaseTwo);
-                this.laserCooldown = phaseTwo ? 250 : 330;
             }
         }
 
@@ -253,8 +228,10 @@ class Cadran extends Boss {
 export function startCadranFight() {
     state.bossActive = true;
     state.boss = new Cadran();
+    if (!isScreenLimitDestroyed()) {
+        state.boss.screenLimitBreakTimer = state.boss.screenLimitBreakDuration;
+    }
     state.cadranScreenLimitDestroyed = true;
-    state.boss.screenLimitBreakTimer = state.boss.screenLimitBreakDuration;
     state.current = GameState.BOSS_FIGHT;
     state.invaders = [];
     state.enemyBullets = [];
@@ -562,7 +539,7 @@ export function drawCadranBoss() {
         ctx.save();
         ctx.setLineDash([8, 8]);
         ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
         ctx.beginPath();
         ctx.moveTo(targetX, targetY);
         ctx.lineTo(state.width, targetY);

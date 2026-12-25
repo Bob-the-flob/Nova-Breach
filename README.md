@@ -1,6 +1,11 @@
 # Nova-Breach
 Nova breach is a game where you must defend your base from waves of incoming enemies.
 
+## Running the tests
+
+Run `node --test` from the repository root with Node.js 22.7 or later. No
+package installation is needed.
+
 ## Releasing an update
 
 Players automatically receive new updates — no cache clearing needed. The game
