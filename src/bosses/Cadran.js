@@ -35,6 +35,8 @@ class Cadran extends Boss {
         this.laserActive = 0;
         this.laserStartAngle = 0;
         this.laserElapsed = 0;
+        this.screenLimitBreakDuration = 90;
+        this.screenLimitBreakTimer = 0;
         this.cutsceneDetonated = false;
         this.detachedSegments = [];
     }
@@ -211,6 +213,8 @@ class Cadran extends Boss {
 export function startCadranFight() {
     state.bossActive = true;
     state.boss = new Cadran();
+    state.cadranScreenLimitDestroyed = true;
+    state.boss.screenLimitBreakTimer = state.boss.screenLimitBreakDuration;
     state.current = GameState.BOSS_FIGHT;
     state.invaders = [];
     state.enemyBullets = [];
@@ -223,7 +227,7 @@ export function startCadranFight() {
 
     const banner = document.getElementById('wave-banner');
     if (banner) {
-        banner.textContent = 'LE CADRAN';
+        banner.textContent = 'CADRAN';
         banner.classList.add('active');
         setTimeout(() => banner.classList.remove('active'), 2100);
     }
@@ -233,6 +237,8 @@ export function updateCadranFight() {
     const boss = state.boss;
     if (!boss) return;
 
+    if (boss.screenLimitBreakTimer > 0) boss.screenLimitBreakTimer--;
+
     if (state.player) {
         state.player.update();
         if (applyPlayerLaserDamage() || state.current !== GameState.BOSS_FIGHT) return;
@@ -240,6 +246,11 @@ export function updateCadranFight() {
 
     const phaseTwo = boss.hp < boss.maxHp * 0.5;
     boss.updateMotion(phaseTwo);
+    if (state.player && Math.hypot(state.player.x - boss.x, state.player.y - boss.y)
+        <= boss.outerRadius() + state.player.radius) {
+        state.player.takeDamage();
+        if (state.current === GameState.GAMEOVER) return;
+    }
     boss.updateAttacks(phaseTwo);
     if (boss.hp <= 0) {
         startCadranVictoryCutscene();
@@ -362,6 +373,7 @@ export function updateCadranVictoryCutscene() {
     const boss = state.boss;
     if (!boss) return true;
 
+    if (boss.screenLimitBreakTimer > 0) boss.screenLimitBreakTimer--;
     state.victoryCutsceneTimer++;
     if (state.player) {
         state.player.fireTimer = 0;
@@ -444,6 +456,35 @@ export function drawCadranBoss() {
     const scale = boss.scale();
     const outerRadius = boss.outerRadius();
     const coreRadius = boss.coreRadius();
+
+    if (boss.screenLimitBreakTimer > 0) {
+        const progress = 1 - boss.screenLimitBreakTimer / boss.screenLimitBreakDuration;
+        const targetX = state.width * progress;
+        const targetY = state.height * 0.5;
+        ctx.save();
+        ctx.setLineDash([8, 8]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+        ctx.beginPath();
+        ctx.moveTo(targetX, targetY);
+        ctx.lineTo(state.width, targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#00f0ff';
+        ctx.shadowColor = '#00f0ff';
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(boss.x, boss.y);
+        ctx.lineTo(targetX, targetY);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 7 + Math.sin(progress * Math.PI * 18) * 2, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+    }
 
     if (!boss.defeated && boss.laserWarning > 0) {
         const sweep = (140 * Math.PI) / 180;

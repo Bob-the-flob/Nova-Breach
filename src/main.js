@@ -524,7 +524,7 @@ export function updateHud() {
         hudWave.textContent = state.bossActive
             ? (state.boss?.type === 'ensemble'
                 ? 'ENSEMBLE'
-                : state.boss?.type === 'cadran' ? 'LE CADRAN' : 'Le noble Destrier')
+                : state.boss?.type === 'cadran' ? 'CADRAN' : 'Le noble Destrier')
             : state.wave;
     }
     if (hudStatus) {
@@ -562,7 +562,7 @@ export function updateHud() {
             } else {
                 if (bossHealthTextEl) {
                     bossHealthTextEl.textContent = state.boss.type === 'cadran'
-                        ? 'LE CADRAN'
+                        ? 'CADRAN'
                         : 'Le noble Destrier';
                 }
                 const pct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100));
@@ -741,7 +741,7 @@ export function showVictoryScreen() {
         subtitleEl.textContent = state.victoryBossType === 'ensemble'
             ? 'Ensemble est vaincu !'
             : state.victoryBossType === 'cadran'
-                ? 'Le Cadran est arrêté !'
+                ? 'Cadran est arrêté !'
                 : 'Le noble Destrier est vaincu !';
     }
     if (el) el.classList.remove('hidden');
@@ -922,6 +922,7 @@ export function initGame(startAtWave = null) {
     state.totalPlaySeconds = 0;
     state.bossActive = false;
     state.boss = null;
+    state.cadranScreenLimitDestroyed = false;
     state.bossRewardStage = 0;
     state.victoryBossType = null;
     state.finalVictory = false;
@@ -1349,15 +1350,17 @@ function draw() {
     state.ctx.stroke();
     state.ctx.restore();
 
-    state.ctx.save();
-    state.ctx.strokeStyle = 'rgba(0, 240, 255, 0.15)';
-    state.ctx.setLineDash([8, 8]);
-    state.ctx.lineWidth = 1;
-    state.ctx.beginPath();
-    state.ctx.moveTo(0, state.height * 0.5);
-    state.ctx.lineTo(state.width, state.height * 0.5);
-    state.ctx.stroke();
-    state.ctx.restore();
+    if (!state.cadranScreenLimitDestroyed) {
+        state.ctx.save();
+        state.ctx.strokeStyle = 'rgba(0, 240, 255, 0.15)';
+        state.ctx.setLineDash([8, 8]);
+        state.ctx.lineWidth = 1;
+        state.ctx.beginPath();
+        state.ctx.moveTo(0, state.height * 0.5);
+        state.ctx.lineTo(state.width, state.height * 0.5);
+        state.ctx.stroke();
+        state.ctx.restore();
+    }
 
     for (let w of state.warnings) {
         const alpha = 0.4 + 0.6 * Math.abs(Math.sin(w.life * 0.15));
