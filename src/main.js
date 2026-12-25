@@ -866,7 +866,7 @@ export function openStyleReward() {
             state.boss = null;
             state.finalVictory = false;
             state.waveSpawning = false;
-            startWave(state.victoryBossType === 'cadran' ? 46 : 31);
+            startWave(state.victoryBossType === 'cadran' ? SCREEN_LIMIT_BREAK_WAVE : 31);
         } else {
             startWave(16);
         }
@@ -1460,7 +1460,7 @@ function bindGameEvents() {
         if (localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true') openShipSelection('start', 31);
     });
     document.getElementById('post-cadran-start-btn')?.addEventListener('click', () => {
-        if (localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true') openShipSelection('start', 46);
+        if (localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true') openShipSelection('start', SCREEN_LIMIT_BREAK_WAVE);
     });
     document.getElementById('change-ship-btn')?.addEventListener('click', () => openShipSelection('upgrade'));
     document.getElementById('ship-selection-cancel-btn')?.addEventListener('click', () => {
