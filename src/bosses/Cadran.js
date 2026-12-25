@@ -33,8 +33,6 @@ class Cadran extends Boss {
         this.laserCooldown = 290;
         this.laserWarning = 0;
         this.laserActive = 0;
-        this.laserStartAngle = 0;
-        this.laserElapsed = 0;
         this.screenLimitBreakDuration = 90;
         this.screenLimitBreakTimer = 0;
         this.cutsceneDetonated = false;
@@ -55,6 +53,37 @@ class Cadran extends Boss {
 
     gapAngle() {
         return this.rotation + Math.PI / RING_SEGMENTS;
+    }
+
+    handSegments() {
+        return [0, 1].map((hand) => {
+            const angle = this.rotation * (hand === 0 ? 1 : -0.72) + (hand ? Math.PI / 2 : 0);
+            const length = this.outerRadius() * (hand ? 0.62 : 0.82);
+            return {
+                angle,
+                x: this.x + Math.cos(angle) * length,
+                y: this.y + Math.sin(angle) * length
+            };
+        });
+    }
+
+    shieldSegments(phaseTwo) {
+        const hands = this.handSegments();
+        const shieldHands = phaseTwo ? hands : [hands[0]];
+        const length = 34 * this.scale();
+        return shieldHands.map((hand) => {
+            const angle = hand.angle + Math.PI / 2;
+            const halfLength = length / 2;
+            return {
+                angle: hand.angle,
+                length,
+                thickness: 12 * this.scale(),
+                x1: hand.x - Math.cos(angle) * halfLength,
+                y1: hand.y - Math.sin(angle) * halfLength,
+                x2: hand.x + Math.cos(angle) * halfLength,
+                y2: hand.y + Math.sin(angle) * halfLength
+            };
+        });
     }
 
     gapOpenForBullet(bullet, useApproachAngle = false) {
@@ -83,45 +112,24 @@ class Cadran extends Boss {
     }
 
     beginLaserSweep(phaseTwo) {
-        this.laserStartAngle = state.player
-            ? Math.atan2(state.player.y - this.y, state.player.x - this.x)
-            : Math.PI / 2;
         this.laserWarning = 75;
         this.laserActive = 0;
-        this.laserElapsed = 0;
         this.laserPhaseTwo = phaseTwo;
         sound.playAbility();
     }
 
     laserSegments() {
-        if (this.laserActive <= 0) return [];
-        const progress = 1 - this.laserActive / 110;
-        const sweep = (140 * Math.PI) / 180;
-        const angle = this.laserStartAngle - sweep / 2 + sweep * progress;
+        const hands = this.handSegments();
+        const laserHands = this.laserPhaseTwo ? [hands[1]] : [hands[0]];
         const length = Math.hypot(state.width, state.height) * 1.5;
-        const segments = [{
-            x1: this.x,
-            y1: this.y,
-            x2: this.x + Math.cos(angle) * length,
-            y2: this.y + Math.sin(angle) * length,
+        return laserHands.map((hand) => ({
+            x1: hand.x,
+            y1: hand.y,
+            x2: hand.x + Math.cos(hand.angle) * length,
+            y2: hand.y + Math.sin(hand.angle) * length,
             width: 22,
-            color: '#00f0ff'
-        }];
-
-        if (this.laserPhaseTwo) {
-            const shortProgress = 1 - this.laserActive / 110;
-            const shortAngle = this.laserStartAngle + Math.PI + sweep / 2 - sweep * shortProgress;
-            const shortLength = length * 0.68;
-            segments.push({
-                x1: this.x,
-                y1: this.y,
-                x2: this.x + Math.cos(shortAngle) * shortLength,
-                y2: this.y + Math.sin(shortAngle) * shortLength,
-                width: 16,
-                color: '#ffea00'
-            });
-        }
-        return segments;
+            color: this.laserPhaseTwo ? '#ffea00' : '#00f0ff'
+        }));
     }
 
     firePendulumSpiral(phaseTwo) {
@@ -161,10 +169,8 @@ class Cadran extends Boss {
             this.laserWarning--;
             if (this.laserWarning === 0) {
                 this.laserActive = 110;
-                this.laserElapsed = 0;
             }
         } else if (this.laserActive > 0) {
-            this.laserElapsed++;
             for (const laser of this.laserSegments()) {
                 if (state.player && pointNearSegment(
                     state.player.x,
@@ -246,15 +252,33 @@ export function updateCadranFight() {
 
     const phaseTwo = boss.hp < boss.maxHp * 0.5;
     boss.updateMotion(phaseTwo);
-    if (state.player && Math.hypot(state.player.x - boss.x, state.player.y - boss.y)
-        <= boss.outerRadius() + state.player.radius) {
-        state.player.takeDamage();
-        if (state.current === GameState.GAMEOVER) return;
-    }
     boss.updateAttacks(phaseTwo);
     if (boss.hp <= 0) {
         startCadranVictoryCutscene();
         return;
+    }
+
+    const activeShields = boss.laserActive === 0 ? boss.shieldSegments(phaseTwo) : [];
+    if (state.player) {
+        for (const shield of activeShields) {
+            if (pointNearSegment(
+                state.player.x,
+                state.player.y,
+                shield.x1,
+                shield.y1,
+                shield.x2,
+                shield.y2,
+                shield.thickness / 2 + state.player.radius * 0.6
+            )) {
+                state.player.takeDamage();
+                if (state.current === GameState.GAMEOVER) return;
+            }
+        }
+        if (Math.hypot(state.player.x - boss.x, state.player.y - boss.y)
+            <= boss.outerRadius() + state.player.radius) {
+            state.player.takeDamage();
+            if (state.current === GameState.GAMEOVER) return;
+        }
     }
 
     for (let i = state.bullets.length - 1; i >= 0; i--) {
@@ -262,6 +286,21 @@ export function updateCadranFight() {
         bullet.update();
         if (bullet.life <= 0 || bullet.y < -20 || bullet.y > state.height + 20
             || bullet.x < -20 || bullet.x > state.width + 20) {
+            state.bullets.splice(i, 1);
+            continue;
+        }
+
+        const blockedByShield = activeShields.some((shield) => pointNearSegment(
+            bullet.x,
+            bullet.y,
+            shield.x1,
+            shield.y1,
+            shield.x2,
+            shield.y2,
+            shield.thickness / 2 + bullet.radius
+        ));
+        if (blockedByShield) {
+            createParticles(bullet.x, bullet.y, '#00f0ff', 4);
             state.bullets.splice(i, 1);
             continue;
         }
@@ -310,6 +349,20 @@ export function updateCadranFight() {
                 state.enemyBullets.splice(i, 1);
                 continue;
             }
+            const blockedByShield = activeShields.some((shield) => pointNearSegment(
+                bullet.x,
+                bullet.y,
+                shield.x1,
+                shield.y1,
+                shield.x2,
+                shield.y2,
+                shield.thickness / 2 + bullet.radius
+            ));
+            if (blockedByShield) {
+                state.enemyBullets.splice(i, 1);
+                createParticles(bullet.x, bullet.y, '#ffea00', 4);
+                continue;
+            }
             if (Math.hypot(bullet.x - state.player.x, bullet.y - state.player.y)
                 < bullet.radius + state.player.radius) {
                 state.enemyBullets.splice(i, 1);
@@ -324,6 +377,17 @@ export function updateCadranFight() {
             if (bullet.life <= 0 || bullet.y > state.height + 30
                 || bullet.x < -30 || bullet.x > state.width + 30) {
                 state.enemyBullets.splice(i, 1);
+            } else if (activeShields.some((shield) => pointNearSegment(
+                bullet.x,
+                bullet.y,
+                shield.x1,
+                shield.y1,
+                shield.x2,
+                shield.y2,
+                shield.thickness / 2 + bullet.radius
+            ))) {
+                state.enemyBullets.splice(i, 1);
+                createParticles(bullet.x, bullet.y, '#ffea00', 4);
             }
         }
     }
@@ -487,26 +551,16 @@ export function drawCadranBoss() {
     }
 
     if (!boss.defeated && boss.laserWarning > 0) {
-        const sweep = (140 * Math.PI) / 180;
-        const angle = boss.laserStartAngle - sweep / 2;
-        const length = Math.hypot(state.width, state.height) * 1.5;
         ctx.save();
         ctx.setLineDash([8, 10]);
         ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
-        ctx.beginPath();
-        ctx.moveTo(boss.x, boss.y);
-        ctx.lineTo(boss.x + Math.cos(angle) * length, boss.y + Math.sin(angle) * length);
-        ctx.stroke();
-        if (boss.laserPhaseTwo) {
-            const secondAngle = boss.laserStartAngle + Math.PI + sweep / 2;
-            ctx.strokeStyle = 'rgba(255, 234, 0, 0.35)';
+        for (const laser of boss.laserSegments()) {
+            ctx.strokeStyle = laser.color === '#ffea00'
+                ? 'rgba(255, 234, 0, 0.4)'
+                : 'rgba(0, 240, 255, 0.45)';
             ctx.beginPath();
-            ctx.moveTo(boss.x, boss.y);
-            ctx.lineTo(
-                boss.x + Math.cos(secondAngle) * length * 0.68,
-                boss.y + Math.sin(secondAngle) * length * 0.68
-            );
+            ctx.moveTo(laser.x1, laser.y1);
+            ctx.lineTo(laser.x2, laser.y2);
             ctx.stroke();
         }
         ctx.restore();
@@ -567,22 +621,45 @@ export function drawCadranBoss() {
     ctx.strokeStyle = '#00f0ff';
     ctx.shadowColor = '#00f0ff';
     ctx.shadowBlur = 16;
-    for (let hand = 0; hand < 2; hand++) {
-        const angle = boss.rotation * (hand === 0 ? 1 : -0.72) + (hand ? Math.PI / 2 : 0);
-        const length = outerRadius * (hand ? 0.62 : 0.82);
+    for (const hand of boss.handSegments()) {
         ctx.beginPath();
         ctx.moveTo(centerX, centerY);
-        ctx.lineTo(centerX + Math.cos(angle) * length, centerY + Math.sin(angle) * length);
+        ctx.lineTo(hand.x + jitterX, hand.y + jitterY);
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(
-            centerX + Math.cos(angle) * length,
-            centerY + Math.sin(angle) * length,
+            hand.x + jitterX,
+            hand.y + jitterY,
             Math.max(3, 5 * scale),
             0,
             TAU
         );
         ctx.stroke();
+    }
+
+    if (!boss.defeated && boss.laserActive === 0) {
+        const phaseTwo = boss.hp < boss.maxHp * 0.5;
+        for (const shield of boss.shieldSegments(phaseTwo)) {
+            ctx.save();
+            ctx.translate((shield.x1 + shield.x2) / 2, (shield.y1 + shield.y2) / 2);
+            ctx.rotate(shield.angle + Math.PI / 2);
+            ctx.fillStyle = 'rgba(0, 240, 255, 0.2)';
+            ctx.strokeStyle = '#00f0ff';
+            ctx.shadowColor = '#00f0ff';
+            ctx.shadowBlur = 14;
+            ctx.lineWidth = Math.max(1.5, 2 * scale);
+            ctx.beginPath();
+            ctx.roundRect(
+                -shield.length / 2,
+                -shield.thickness / 2,
+                shield.length,
+                shield.thickness,
+                shield.thickness / 2
+            );
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
     }
 
     const pulse = Math.sin(boss.tick * 0.12) * 1.5;
