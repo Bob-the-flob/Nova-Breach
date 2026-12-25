@@ -10,6 +10,7 @@ import Shockwave from './fx/Shockwave.js';
 import { startBossFight, updateBossFight, drawBoss, startBossVictoryCutscene, updateBossVictoryCutscene } from './bosses/Destrier.js';
 import { startEnsembleFight, updateEnsembleFight, drawEnsembleBoss, startEnsembleVictoryCutscene, updateEnsembleVictoryCutscene } from './bosses/Ensemble.js';
 import { startCadranFight, updateCadranFight, drawCadranBoss, startCadranVictoryCutscene, updateCadranVictoryCutscene } from './bosses/Cadran.js';
+import { startUpdateChecks, checkForUpdate } from './update.js';
 
 /* ==============================================================
    INITIALISATION ET CONTRÔLES HORIZONTAUX
@@ -262,6 +263,8 @@ export function returnToMainMenu() {
     if (pauseBtn) pauseBtn.textContent = 'PAUSE';
 
     updateHud();
+    // A pending update is applied now that the player is on the main menu.
+    checkForUpdate();
 }
 
 // Input Listeners
@@ -1636,6 +1639,8 @@ function bindGameEvents() {
     joystickControlRadio.checked = state.touchControlMode === 'joystick';
     updateNovaPos(posLeftRadio?.checked ? 'left' : 'right');
 }
+
+startUpdateChecks();
 
 if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', bindGameEvents);
