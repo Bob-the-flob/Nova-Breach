@@ -1,5 +1,5 @@
 // src/entities/Player.js
-import { state, triggerShake } from '../state.js';
+import { state, isScreenLimitDestroyed, triggerShake } from '../state.js';
 import { sound } from '../audio.js';
 import Bullet from './Bullet.js';
 import { createParticles, updateHearts, endGame } from '../main.js';
@@ -71,10 +71,11 @@ export default class PlayerShip {
             this.y += (state.targetY - this.y) * smoothFactor;
         }
         
-        const minY = state.cadranScreenLimitDestroyed
+        const limitDestroyed = isScreenLimitDestroyed();
+        const minY = limitDestroyed
             ? this.radius + 8
             : state.height * 0.5;
-        const maxY = state.cadranScreenLimitDestroyed
+        const maxY = limitDestroyed
             ? state.height - this.radius - 8
             : state.height - 52;
         
