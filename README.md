@@ -13,7 +13,14 @@ To ship an update, bump the version in all three places (keep them identical):
 1. `src/version.js` — `GAME_VERSION`
 2. `version.json` — `"version"`
 3. `index.html` — the `<meta name="game-version">` tag and the `?v=` query
-   strings on `style.css` and `src/main.js`
+   string on `style.css`
 
-The `?v=` query strings are cache-busters: changing them makes browsers fetch
-the new files instead of the cached ones.
+The `?v=` query string is a cache-buster: changing it makes browsers fetch
+the new stylesheet instead of the cached one.
+
+⚠️ Do **not** put a `?v=` query string on the `src/main.js` script tag (and
+keep its closing `</script>` tag!). Several modules circularly import
+`../main.js` by its plain path; a query string would make the browser load
+`main.js` as a second module instance, double-binding every button handler
+(toggle buttons like Pause then appear dead). The update reload's `?v=` page
+URL plus the CDN's short cache lifetime are what deliver fresh `main.js`.

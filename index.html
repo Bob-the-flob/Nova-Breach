@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js and version.json on
        every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.0.0">
-  <link rel="stylesheet" href="style.css?v=1.0.0">
+  <meta name="game-version" content="1.0.1">
+  <link rel="stylesheet" href="style.css?v=1.0.1">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -246,6 +246,13 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=1.0.0">
+  <!-- No "?v=" cache-buster on main.js, on purpose: several modules
+       circularly import ../main.js by its plain path. A query string here
+       would make the browser load main.js as a second, separate module
+       instance and bind every button handler twice (toggle buttons such
+       as Pause then appear dead). Players still get fresh code: the
+       update check reloads with a ?v= page URL, and index.html itself
+       is only cached for a few minutes by the CDN. -->
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>
