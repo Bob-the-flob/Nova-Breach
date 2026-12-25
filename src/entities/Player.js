@@ -71,8 +71,12 @@ export default class PlayerShip {
             this.y += (state.targetY - this.y) * smoothFactor;
         }
         
-        const minY = state.height * 0.5;
-        const maxY = state.height - 52;
+        const minY = state.cadranScreenLimitDestroyed
+            ? this.radius + 8
+            : state.height * 0.5;
+        const maxY = state.cadranScreenLimitDestroyed
+            ? state.height - this.radius - 8
+            : state.height - 52;
         
         this.x = Math.max(this.radius + 8, Math.min(state.width - this.radius - 8, this.x));
         this.y = Math.max(minY, Math.min(maxY, this.y));

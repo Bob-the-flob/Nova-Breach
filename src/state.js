@@ -59,6 +59,7 @@ export const state = {
     totalPlaySeconds: 0,
     bossActive: false,
     boss: null,
+    cadranScreenLimitDestroyed: false,
     bossRewardStage: 0,
     victoryBossType: null,
     finalVictory: false,
