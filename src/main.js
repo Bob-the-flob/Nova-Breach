@@ -28,6 +28,7 @@ let startupBossRewardActive = false;
 const TOP_RUNS_KEY = 'neon_invaders_top_runs';
 const BOSS_DEFEATED_KEY = 'neon_invaders_boss_defeated';
 const ENSEMBLE_DEFEATED_KEY = 'neon_invaders_ensemble_defeated';
+const CADRAN_DEFEATED_KEY = 'neon_invaders_cadran_defeated';
 const UNLOCKED_SHIPS_KEY = 'neon_invaders_unlocked_ships';
 const SELECTED_SHIP_KEY = 'neon_invaders_selected_ship';
 let shipSelectionContext = 'start';
@@ -72,11 +73,14 @@ function updateStartOptions() {
     const startButton = document.getElementById('start-btn');
     const postBossButton = document.getElementById('post-boss-start-btn');
     const postEnsembleButton = document.getElementById('post-ensemble-start-btn');
+    const postCadranButton = document.getElementById('post-cadran-start-btn');
     const bossDefeated = localStorage.getItem(BOSS_DEFEATED_KEY) === 'true';
     const ensembleDefeated = localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true';
+    const cadranDefeated = localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true';
     if (startButton) startButton.textContent = bossDefeated ? 'COMMENCER VAGUE 1' : 'ENGAGER LE COMBAT';
     postBossButton?.classList.toggle('hidden', !bossDefeated);
     postEnsembleButton?.classList.toggle('hidden', !ensembleDefeated);
+    postCadranButton?.classList.toggle('hidden', !cadranDefeated);
     renderTopRuns();
 }
 
@@ -735,6 +739,9 @@ export function showVictoryScreen() {
     const subtitleEl = document.getElementById('victory-subtitle');
     if (state.victoryBossType === 'ensemble') {
         localStorage.setItem(ENSEMBLE_DEFEATED_KEY, 'true');
+        updateStartOptions();
+    } else if (state.victoryBossType === 'cadran') {
+        localStorage.setItem(CADRAN_DEFEATED_KEY, 'true');
         updateStartOptions();
     }
     if (subtitleEl) {
@@ -1448,6 +1455,9 @@ function bindGameEvents() {
     });
     document.getElementById('post-ensemble-start-btn')?.addEventListener('click', () => {
         if (localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true') openShipSelection('start', 31);
+    });
+    document.getElementById('post-cadran-start-btn')?.addEventListener('click', () => {
+        if (localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true') openShipSelection('start', 46);
     });
     document.getElementById('change-ship-btn')?.addEventListener('click', () => openShipSelection('upgrade'));
     document.getElementById('ship-selection-cancel-btn')?.addEventListener('click', () => {

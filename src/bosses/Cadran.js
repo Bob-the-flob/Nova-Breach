@@ -120,7 +120,7 @@ class Cadran extends Boss {
 
     laserSegments() {
         const hands = this.handSegments();
-        const laserHands = this.laserPhaseTwo ? [hands[1]] : [hands[0]];
+        const laserHands = [hands[0]];
         const length = Math.hypot(state.width, state.height) * 1.5;
         return laserHands.map((hand) => ({
             x1: hand.x,
