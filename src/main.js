@@ -9,6 +9,7 @@ import Particle from './fx/Particle.js';
 import Shockwave from './fx/Shockwave.js';
 import { startBossFight, updateBossFight, drawBoss, startBossVictoryCutscene, updateBossVictoryCutscene } from './bosses/Destrier.js';
 import { startEnsembleFight, updateEnsembleFight, drawEnsembleBoss, startEnsembleVictoryCutscene, updateEnsembleVictoryCutscene } from './bosses/Ensemble.js';
+import { startCadranFight, updateCadranFight, drawCadranBoss, startCadranVictoryCutscene, updateCadranVictoryCutscene } from './bosses/Cadran.js';
 
 /* ==============================================================
    INITIALISATION ET CONTRÔLES HORIZONTAUX
@@ -116,6 +117,12 @@ function markBossDefeated() {
     localStorage.setItem(BOSS_DEFEATED_KEY, 'true');
     localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(['nova', 'destrier']));
     updateStartOptions();
+}
+
+function startActiveBossVictoryCutscene() {
+    if (state.boss?.type === 'cadran') startCadranVictoryCutscene();
+    else if (state.boss?.type === 'ensemble') startEnsembleVictoryCutscene();
+    else startBossVictoryCutscene();
 }
 
 function updateDeveloperModeIndicator() {
@@ -385,7 +392,7 @@ export function triggerNova() {
             updateHearts();
             updateHud();
             if (state.boss.hp <= 0) {
-                startBossVictoryCutscene();
+                startActiveBossVictoryCutscene();
             }
             return;
         }
@@ -458,9 +465,23 @@ export function applyPlayerLaserDamage() {
         }
         return false;
     }
+    if (state.current === GameState.BOSS_FIGHT && boss?.type === 'cadran' && !boss.defeated) {
+        if (boss.y < player.y
+            && Math.abs(boss.x - player.x) < boss.outerRadius() + beamWidth / 2) {
+            boss.takeDamage(0.45 * player.damageLevel);
+            if (player.laserTimer % 12 === 0) createParticles(player.x, boss.y, '#00ff66', 3);
+            updateHearts();
+            updateHud();
+            if (boss.hp <= 0) {
+                startCadranVictoryCutscene();
+                return true;
+            }
+        }
+        return false;
+    }
     if (state.current === GameState.BOSS_FIGHT && boss && !boss.defeated
         && Math.abs(boss.x - player.x) < 60) {
-        const intercepted = boss.shields.some(shield =>
+        const intercepted = (boss.shields || []).some(shield =>
             Math.abs(shield.x - player.x) < shield.radius + beamWidth
             && shield.y < player.y
             && shield.y > boss.y - 80
@@ -471,7 +492,7 @@ export function applyPlayerLaserDamage() {
             updateHearts();
             updateHud();
             if (boss.hp <= 0) {
-                startBossVictoryCutscene();
+                startActiveBossVictoryCutscene();
                 return true;
             }
         }
@@ -501,7 +522,9 @@ export function updateHud() {
     if (hudCombo) hudCombo.textContent = `x${state.combo.toFixed(1)} Combo`;
     if (hudWave) {
         hudWave.textContent = state.bossActive
-            ? (state.boss?.type === 'ensemble' ? 'ENSEMBLE' : 'Le noble Destrier')
+            ? (state.boss?.type === 'ensemble'
+                ? 'ENSEMBLE'
+                : state.boss?.type === 'cadran' ? 'LE CADRAN' : 'Le noble Destrier')
             : state.wave;
     }
     if (hudStatus) {
@@ -537,7 +560,11 @@ export function updateHud() {
                 if (ensembleVioletFillEl) ensembleVioletFillEl.style.width = `${(violet.hp / violet.maxHp) * 100}%`;
                 if (ensembleRoseFillEl) ensembleRoseFillEl.style.width = `${(rose.hp / rose.maxHp) * 100}%`;
             } else {
-                if (bossHealthTextEl) bossHealthTextEl.textContent = 'Le noble Destrier';
+                if (bossHealthTextEl) {
+                    bossHealthTextEl.textContent = state.boss.type === 'cadran'
+                        ? 'LE CADRAN'
+                        : 'Le noble Destrier';
+                }
                 const pct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100));
                 bossHealthFillEl.style.width = `${pct}%`;
             }
@@ -677,7 +704,7 @@ function continueStartupPreparation() {
 
     const checkpoint = startupCheckpoints.shift();
     state.wave = checkpoint;
-    startupBossRewardActive = checkpoint === 15 || checkpoint === 30;
+    startupBossRewardActive = checkpoint === 15 || checkpoint === 30 || checkpoint === 45;
     state.invaders = [];
     state.enemyBullets = [];
     state.bullets = [];
@@ -713,7 +740,9 @@ export function showVictoryScreen() {
     if (subtitleEl) {
         subtitleEl.textContent = state.victoryBossType === 'ensemble'
             ? 'Ensemble est vaincu !'
-            : 'Le noble Destrier est vaincu !';
+            : state.victoryBossType === 'cadran'
+                ? 'Le Cadran est arrêté !'
+                : 'Le noble Destrier est vaincu !';
     }
     if (el) el.classList.remove('hidden');
     if (timeEl) timeEl.textContent = formatTime(state.totalPlaySeconds);
@@ -822,12 +851,12 @@ export function openStyleReward() {
             banner.classList.add('active');
         }
         state.current = GameState.PLAYING;
-        if (state.victoryBossType === 'ensemble') {
+        if (state.victoryBossType === 'ensemble' || state.victoryBossType === 'cadran') {
             state.bossActive = false;
             state.boss = null;
             state.finalVictory = false;
             state.waveSpawning = false;
-            startWave(31);
+            startWave(state.victoryBossType === 'cadran' ? 46 : 31);
         } else {
             startWave(16);
         }
@@ -958,6 +987,10 @@ export function startWave(waveNum) {
         startEnsembleFight();
         return;
     }
+    if (waveNum === 45) {
+        startCadranFight();
+        return;
+    }
 
     const cols = Math.min(7, Math.max(4, Math.floor(state.width / 80)));
     const rows = Math.min(5, 2 + Math.floor((state.wave - 1) / 3));
@@ -1032,6 +1065,7 @@ function update() {
     
     if (state.current === GameState.BOSS_FIGHT) {
         if (state.boss?.type === 'ensemble') updateEnsembleFight();
+        else if (state.boss?.type === 'cadran') updateCadranFight();
         else updateBossFight();
         return;
     }
@@ -1039,7 +1073,9 @@ function update() {
     if (state.current === GameState.BOSS_CUTSCENE) {
         const finished = state.boss?.type === 'ensemble'
             ? updateEnsembleVictoryCutscene()
-            : updateBossVictoryCutscene();
+            : state.boss?.type === 'cadran'
+                ? updateCadranVictoryCutscene()
+                : updateBossVictoryCutscene();
         if (finished) {
             state.boss = null;
             state.bossActive = false;
@@ -1347,6 +1383,7 @@ function draw() {
     for (let inv of state.invaders) inv.draw();
     if (state.bossActive) {
         if (state.boss?.type === 'ensemble') drawEnsembleBoss();
+        else if (state.boss?.type === 'cadran') drawCadranBoss();
         else drawBoss();
     }
     
