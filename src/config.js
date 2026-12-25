@@ -51,6 +51,22 @@ export const STYLE_UPGRADE = {
     }
 };
 
+// Class: Cadran — the timepiece hull taken from Le Cadran (Wave 45 boss).
+// The palette stays locked to the boss's gold / cyan / core-green identity;
+// the ten forms only shift which of those three colours leads.
+export const CADRAN_SKINS = [
+    { name: 'CADRAN — AIGUILLE', color: '#00f0ff', accent: '#ffea00' },
+    { name: 'CADRAN — BALANCIER', color: '#00f0ff', accent: '#00ff66' },
+    { name: 'CADRAN — MINUTE', color: '#ffea00', accent: '#00f0ff' },
+    { name: 'CADRAN — HEURE', color: '#ffea00', accent: '#00ff66' },
+    { name: 'CADRAN — PENDULE', color: '#00ff66', accent: '#ffea00' },
+    { name: 'CADRAN — ASTROLABE', color: '#00f0ff', accent: '#ffea00' },
+    { name: 'CADRAN — ZODIAQUE', color: '#ffea00', accent: '#00f0ff' },
+    { name: 'CADRAN — ORRERIE', color: '#00ff66', accent: '#00f0ff' },
+    { name: 'CADRAN — ÉTERNEL', color: '#ffd700', accent: '#00f0ff' },
+    { name: 'CADRAN — MONARQUE TEMPOREL', color: '#ffea00', accent: '#00ff66' }
+];
+
 export const DESTRIER_STYLE_UPGRADE = {
     id: 'destrier_skin',
     name: 'Style du Destrier',
@@ -69,6 +85,24 @@ export const DESTRIER_STYLE_UPGRADE = {
     }
 };
 
+export const CADRAN_STYLE_UPGRADE = {
+    id: 'cadran_skin',
+    name: 'Style du Cadran',
+    icon: '✨',
+    getDesc: (currentLvl) => currentLvl >= CADRAN_SKINS.length - 1
+        ? `Style maximum atteint : ${CADRAN_SKINS[CADRAN_SKINS.length - 1].name}`
+        : `Style suivant : ${CADRAN_SKINS[currentLvl + 1].name}`,
+    apply: (player) => {
+        if (player && player.skinIndex < CADRAN_SKINS.length - 1) {
+            player.skinIndex++;
+            const tierEl = document.getElementById('hud-tier');
+            if (tierEl) tierEl.textContent = CADRAN_SKINS[player.skinIndex].name;
+            sound.playLevelUp();
+            createParticles(player.x, player.y, CADRAN_SKINS[player.skinIndex].color, 45);
+        }
+    }
+};
+
 export const RANDOM_UPGRADE_POOL = [
     {
         id: 'fire_rate',
@@ -77,8 +111,8 @@ export const RANDOM_UPGRADE_POOL = [
         baseDesc: 'Réduit le délai entre chaque tir',
         getDesc: (lvl) => `Augmente la cadence de tir de ${(lvl * 8)}%`,
         apply: (player, lvl) => {
-            const baseInterval = player.shipType === 'destrier' ? 16 : 11;
-            const minInterval = player.shipType === 'destrier' ? 8 : 5;
+            const baseInterval = player.shipType === 'destrier' ? 16 : player.shipType === 'cadran' ? 13 : 11;
+            const minInterval = player.shipType === 'destrier' ? 8 : player.shipType === 'cadran' ? 6 : 5;
             player.baseFireInterval = Math.max(minInterval, baseInterval - Math.floor(lvl * 0.7));
         }
     },
@@ -104,7 +138,10 @@ export const RANDOM_UPGRADE_POOL = [
         icon: '🚀',
         baseDesc: 'Augmente la vitesse de déplacement',
         getDesc: (lvl) => `Mobilité accrue de +${lvl * 15}%`,
-        apply: (player, lvl) => { player.speed = 10 + lvl * 1.5; }
+        apply: (player, lvl) => {
+            const baseSpeed = player.baseSpeed ?? (player.shipType === 'cadran' ? 12 : 10);
+            player.speed = baseSpeed + lvl * 1.5;
+        }
     },
     {
         id: 'hull_repair',

@@ -1,7 +1,7 @@
 // src/main.js
 import { GameState, SCREEN_LIMIT_BREAK_WAVE, isScreenLimitDestroyed, state, triggerShake } from './state.js';
 import { sound } from './audio.js';
-import { DESTRIER_SKINS, DESTRIER_STYLE_UPGRADE, SHIP_SKINS, STYLE_UPGRADE, RANDOM_UPGRADE_POOL } from './config.js';
+import { CADRAN_SKINS, CADRAN_STYLE_UPGRADE, DESTRIER_SKINS, DESTRIER_STYLE_UPGRADE, SHIP_SKINS, STYLE_UPGRADE, RANDOM_UPGRADE_POOL } from './config.js';
 import PlayerShip from './entities/Player.js';
 import Invader from './entities/Invader.js';
 import PowerUp from './entities/PowerUp.js';
@@ -85,19 +85,23 @@ function updateStartOptions() {
     renderTopRuns();
 }
 
-function getUnlockedShips() {
-    if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') {
-        localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(['nova', 'destrier']));
-    }
+export function getUnlockedShips() {
+    const bossDefeated = localStorage.getItem(BOSS_DEFEATED_KEY) === 'true';
+    const cadranDefeated = localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true';
+    let stored = [];
     try {
-        const unlocked = JSON.parse(localStorage.getItem(UNLOCKED_SHIPS_KEY) || '["nova"]');
-        return Array.isArray(unlocked) && unlocked.includes('destrier')
-            ? ['nova', 'destrier']
-            : ['nova'];
+        const parsed = JSON.parse(localStorage.getItem(UNLOCKED_SHIPS_KEY) || '["nova"]');
+        if (Array.isArray(parsed)) {
+            stored = parsed.filter((shipType) => ['nova', 'destrier', 'cadran'].includes(shipType));
+        }
     } catch (error) {
         console.warn('Unable to read saved ship unlocks.', error);
-        return ['nova'];
     }
+    // Defeating a later boss implies every earlier class stays unlocked.
+    const unlocked = new Set(['nova', ...stored]);
+    if (bossDefeated || cadranDefeated) unlocked.add('destrier');
+    if (cadranDefeated) unlocked.add('cadran');
+    return ['nova', 'destrier', 'cadran'].filter((shipType) => unlocked.has(shipType));
 }
 
 function saveSelectedShip(shipType) {
@@ -120,7 +124,13 @@ function saveTopRun() {
 
 function markBossDefeated() {
     localStorage.setItem(BOSS_DEFEATED_KEY, 'true');
-    localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(['nova', 'destrier']));
+    localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(getUnlockedShips()));
+    updateStartOptions();
+}
+
+export function markCadranDefeated() {
+    localStorage.setItem(CADRAN_DEFEATED_KEY, 'true');
+    localStorage.setItem(UNLOCKED_SHIPS_KEY, JSON.stringify(getUnlockedShips()));
     updateStartOptions();
 }
 
@@ -383,6 +393,24 @@ export function triggerNova() {
             sound.playAbility();
             return;
         }
+        if (state.player.shipType === 'cadran') {
+            // Sweep: a clock-hand beam grows and spins from the ship's centre
+            // for the same 180 frames as the Destrier's laser.
+            state.player.sweepTimer = 180;
+            state.player.sweepAngle = -Math.PI / 2;
+            state.player.sweepLength = state.player.sweepMinLength || 120;
+            sound.playAbility();
+            triggerShake(8);
+            state.shockwaves.push(new Shockwave(
+                state.player.x,
+                state.player.y,
+                Math.max(state.width, state.height) * 0.6,
+                '#ffea00'
+            ));
+            createParticles(state.player.x, state.player.y, '#00f0ff', 16);
+            createParticles(state.player.x, state.player.y, '#ffea00', 16);
+            return;
+        }
         sound.playNova();
         triggerShake(20);
         state.shockwaves.push(new Shockwave(state.player.x, state.player.y, Math.max(state.width, state.height)));
@@ -429,8 +457,130 @@ export function addScore(pts) {
     updateHud();
 }
 
+export function pointNearSegment(px, py, ax, ay, bx, by, radius) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSq = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSq));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) <= radius;
+}
+
+// Class: Cadran's Sweep. Runs once per frame while sweepTimer is active
+// (dispatched from applyPlayerLaserDamage, like every boss fight does):
+// enemy bullets touching the beam are cleared, invaders and bosses take
+// distance-falloff damage, and a boss kill reports back like the laser.
+export function applyPlayerSweepDamage() {
+    const player = state.player;
+    if (!player || player.shipType !== 'cadran' || player.sweepTimer <= 0) return false;
+
+    // Real PlayerShip instances carry the beam helpers; plain-object
+    // players get the same beam derived from their fields.
+    const fallbackLength = Math.max(1, player.sweepLength || player.sweepMinLength || 120);
+    const fallbackAngle = player.sweepAngle || 0;
+    const segment = typeof player.sweepSegment === 'function'
+        ? player.sweepSegment()
+        : {
+            x1: player.x,
+            y1: player.y,
+            x2: player.x + Math.cos(fallbackAngle) * fallbackLength,
+            y2: player.y + Math.sin(fallbackAngle) * fallbackLength,
+            length: fallbackLength,
+            width: player.sweepWidth || 18
+        };
+    const sweepDamageAt = (distance) => typeof player.sweepDamageAt === 'function'
+        ? player.sweepDamageAt(distance)
+        : 0.9 * (player.damageLevel || 1) * (1 - 0.65 * Math.max(0, Math.min(1, distance / fallbackLength)));
+    const beamHalfWidth = segment.width / 2;
+
+    // Bullet clearing: walk backwards so splicing cannot skip a bullet.
+    for (let i = state.enemyBullets.length - 1; i >= 0; i--) {
+        const eb = state.enemyBullets[i];
+        if (pointNearSegment(eb.x, eb.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + eb.radius)) {
+            const distance = Math.hypot(eb.x - player.x, eb.y - player.y);
+            createParticles(eb.x, eb.y, distance < segment.length / 2 ? '#00f0ff' : '#ffea00', 5);
+            state.enemyBullets.splice(i, 1);
+        }
+    }
+
+    for (let i = state.invaders.length - 1; i >= 0; i--) {
+        const invader = state.invaders[i];
+        if (!pointNearSegment(invader.x, invader.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + invader.radius)) continue;
+
+        const distance = Math.hypot(invader.x - player.x, invader.y - player.y);
+        invader.hp -= sweepDamageAt(distance);
+        if (player.sweepTimer % 12 === 0) createParticles(invader.x, invader.y, '#00f0ff', 2);
+        if (invader.hp > 0) continue;
+
+        sound.playExplosion(invader.type === 'tank' || invader.type === 'battery');
+        createParticles(invader.x, invader.y, invader.color, 18);
+        addScore(invader.points);
+        state.kills++;
+        if (invader.type === 'battery') {
+            state.powerups.push(new PowerUp(invader.x, invader.y, 'battery'));
+        } else if (Math.random() < 0.18) {
+            state.powerups.push(new PowerUp(invader.x, invader.y));
+        }
+        if (invader.type === 'splitter') {
+            state.invaders.push(
+                new Invader(invader.x - 16, invader.y, 'mini_drone', state.wave),
+                new Invader(invader.x + 16, invader.y, 'mini_drone', state.wave)
+            );
+        }
+        state.invaders.splice(i, 1);
+    }
+
+    const boss = state.boss;
+    if (state.current === GameState.BOSS_FIGHT && boss && !boss.defeated) {
+        if (boss.type === 'ensemble') {
+            let hitPart = false;
+            for (const part of boss.parts) {
+                if (part.hp <= 0) continue;
+                const pos = boss.partPosition(part);
+                if (!pointNearSegment(pos.x, pos.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + 42)) continue;
+                boss.damagePart(part, sweepDamageAt(Math.hypot(pos.x - player.x, pos.y - player.y)));
+                createParticles(pos.x, pos.y, part.color, 4);
+                hitPart = true;
+            }
+            if (hitPart) {
+                updateHearts();
+                updateHud();
+                return boss.defeated;
+            }
+            return false;
+        }
+        if (boss.type === 'cadran') {
+            const bossRadius = typeof boss.outerRadius === 'function' ? boss.outerRadius() : 68;
+            if (pointNearSegment(boss.x, boss.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + bossRadius)) {
+                boss.takeDamage(sweepDamageAt(Math.hypot(boss.x - player.x, boss.y - player.y)));
+                if (player.sweepTimer % 12 === 0) createParticles(boss.x, boss.y, '#00ff66', 3);
+                updateHearts();
+                updateHud();
+                if (boss.hp <= 0) {
+                    startCadranVictoryCutscene();
+                    return true;
+                }
+            }
+            return false;
+        }
+        // Generic boss (Le noble Destrier): strike through its central body.
+        if (pointNearSegment(boss.x, boss.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + 64)) {
+            boss.takeDamage(sweepDamageAt(Math.hypot(boss.x - player.x, boss.y - player.y)));
+            if (player.sweepTimer % 12 === 0) createParticles(boss.x, boss.y, '#00ff66', 3);
+            updateHearts();
+            updateHud();
+            if (boss.hp <= 0) {
+                startActiveBossVictoryCutscene();
+                return true;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
 export function applyPlayerLaserDamage() {
     const player = state.player;
+    if (player?.shipType === 'cadran') return applyPlayerSweepDamage();
     if (!player || player.shipType !== 'destrier' || player.laserTimer <= 0) return false;
 
     const beamWidth = 7;
@@ -543,7 +693,9 @@ export function updateHud() {
     }
     if (touchNovaBtn) {
         const abilityLabel = touchNovaBtn.querySelector('span');
-        if (abilityLabel) abilityLabel.textContent = state.player?.shipType === 'destrier' ? 'LASER' : 'NOVA';
+        if (abilityLabel) abilityLabel.textContent = state.player?.shipType === 'destrier'
+            ? 'LASER'
+            : state.player?.shipType === 'cadran' ? 'SWEEP' : 'NOVA';
         touchNovaBtn.classList.remove('boss-disabled');
         if (state.player && state.player.novaCharge >= 98) {
             touchNovaBtn.classList.add('ready');
@@ -584,11 +736,15 @@ export function updateHud() {
 }
 
 function getActiveStyleUpgrade() {
-    return state.player?.shipType === 'destrier' ? DESTRIER_STYLE_UPGRADE : STYLE_UPGRADE;
+    return state.player?.shipType === 'destrier'
+        ? DESTRIER_STYLE_UPGRADE
+        : state.player?.shipType === 'cadran' ? CADRAN_STYLE_UPGRADE : STYLE_UPGRADE;
 }
 
 function getActiveShipSkins() {
-    return state.player?.shipType === 'destrier' ? DESTRIER_SKINS : SHIP_SKINS;
+    return state.player?.shipType === 'destrier'
+        ? DESTRIER_SKINS
+        : state.player?.shipType === 'cadran' ? CADRAN_SKINS : SHIP_SKINS;
 }
 
 function createActiveStyleCard() {
@@ -737,14 +893,14 @@ function formatTime(seconds) {
 export function showVictoryScreen() {
     state.current = GameState.BOSS_REWARDS;
     markBossDefeated();
+    if (state.victoryBossType === 'cadran') {
+        markCadranDefeated();
+    }
     const el = document.getElementById('victory-screen');
     const timeEl = document.getElementById('victory-time');
     const subtitleEl = document.getElementById('victory-subtitle');
     if (state.victoryBossType === 'ensemble') {
         localStorage.setItem(ENSEMBLE_DEFEATED_KEY, 'true');
-        updateStartOptions();
-    } else if (state.victoryBossType === 'cadran') {
-        localStorage.setItem(CADRAN_DEFEATED_KEY, 'true');
         updateStartOptions();
     }
     if (subtitleEl) {
@@ -940,7 +1096,9 @@ export function initGame(startAtWave = null) {
     
     const tierEl = document.getElementById('hud-tier');
     if (tierEl && SHIP_SKINS.length > 0) {
-        tierEl.textContent = state.player.shipType === 'destrier' ? DESTRIER_SKINS[0].name : SHIP_SKINS[0].name;
+        tierEl.textContent = state.player.shipType === 'destrier'
+            ? DESTRIER_SKINS[0].name
+            : state.player.shipType === 'cadran' ? CADRAN_SKINS[0].name : SHIP_SKINS[0].name;
     }
     state.score = 0;
     state.combo = 1.0;
@@ -1425,7 +1583,7 @@ function openShipSelection(context, startAtWave = 1) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn-secondary ship-option';
-        button.textContent = shipType === 'nova' ? 'Classe : Nova' : 'Classe : Destrier';
+        button.textContent = { nova: 'Classe : Nova', destrier: 'Classe : Destrier', cadran: 'Classe : Cadran' }[shipType] ?? 'Classe : Nova';
         button.setAttribute('aria-pressed', String(state.selectedShip === shipType));
         button.addEventListener('click', () => {
             saveSelectedShip(shipType);
