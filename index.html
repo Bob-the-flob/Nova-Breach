@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js and version.json on
        every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.2.0">
-  <link rel="stylesheet" href="style.css?v=1.2.0">
+  <meta name="game-version" content="1.3.0">
+  <link rel="stylesheet" href="style.css?v=1.3.0">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -70,6 +70,44 @@
           </div>
         </div>
       </div>
+      <div id="ruche-health" class="ruche-health hidden">
+        <div class="ruche-health-part">
+          <div class="ruche-health-label">COU G</div>
+          <div class="ruche-health-track couvain-track">
+            <div id="ruche-cell-0-fill" class="ruche-health-fill"></div>
+          </div>
+        </div>
+        <div class="ruche-health-part">
+          <div class="ruche-health-label">COU D</div>
+          <div class="ruche-health-track couvain-track">
+            <div id="ruche-cell-1-fill" class="ruche-health-fill"></div>
+          </div>
+        </div>
+        <div class="ruche-health-part">
+          <div class="ruche-health-label">AIG G</div>
+          <div class="ruche-health-track aiguillon-track">
+            <div id="ruche-cell-2-fill" class="ruche-health-fill"></div>
+          </div>
+        </div>
+        <div class="ruche-health-part">
+          <div class="ruche-health-label">AIG D</div>
+          <div class="ruche-health-track aiguillon-track">
+            <div id="ruche-cell-3-fill" class="ruche-health-fill"></div>
+          </div>
+        </div>
+        <div class="ruche-health-part">
+          <div class="ruche-health-label">MIE H</div>
+          <div class="ruche-health-track miel-track">
+            <div id="ruche-cell-4-fill" class="ruche-health-fill"></div>
+          </div>
+        </div>
+        <div class="ruche-health-part">
+          <div class="ruche-health-label">MIE B</div>
+          <div class="ruche-health-track miel-track">
+            <div id="ruche-cell-5-fill" class="ruche-health-fill"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="touch-nova-btn">
@@ -91,6 +129,7 @@
           <button class="btn-secondary hidden" id="post-boss-start-btn" type="button">COMMENCER APRÈS LE NOBLE DESTRIER</button>
           <button class="btn-secondary hidden" id="post-ensemble-start-btn" type="button">COMMENCER APRÈS ENSEMBLE</button>
           <button class="btn-secondary hidden" id="post-cadran-start-btn" type="button">COMMENCER APRÈS CADRAN</button>
+          <button class="btn-secondary hidden" id="post-ruche-start-btn" type="button">COMMENCER APRÈS LA RUCHE</button>
           <button class="btn-secondary" id="open-settings-btn">PARAMÈTRES</button>
         </div>
         <section id="top-runs" class="top-runs hidden" aria-label="Meilleurs runs">
