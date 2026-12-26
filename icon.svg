@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="background" cx="50%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#1b1650"/>
+      <stop offset="1" stop-color="#080d24"/>
+    </radialGradient>
+    <filter id="cyan-glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <!-- Full-bleed background keeps this suitable for maskable icons. -->
+  <rect width="512" height="512" fill="#111033"/>
+  <rect x="12" y="12" width="488" height="488" rx="96" fill="url(#background)" stroke="#00f0ff" stroke-opacity=".18" stroke-width="4"/>
+  <!-- MK-I SCOUT: the initial Nova hull from Player.js (skinIndex 0). -->
+  <g transform="translate(256 240) scale(7)" stroke-linejoin="round">
+    <path d="M -6 14 L 0 30 L 6 14 Z" fill="#00f0ff" opacity=".45" filter="url(#cyan-glow)"/>
+    <path d="M 0 -22 L 18 14 L 6 9 L -6 9 L -18 14 Z" fill="#080d24" stroke="#00f0ff" stroke-width="2.5" filter="url(#cyan-glow)"/>
+    <circle cx="0" cy="-3" r="4" fill="#00f0ff" filter="url(#cyan-glow)"/>
+  </g>
+</svg>

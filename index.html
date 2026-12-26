@@ -4,14 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Neon Invaders : Cyber Defender</title>
-  <!-- Bump the version below together with src/version.js and version.json on
-       every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.4.0">
-  <link rel="stylesheet" href="style.css?v=1.4.0">
+  <!-- Bump the version below together with src/version.js, version.json and
+       sw.js on every release so returning players automatically get the update. -->
+  <meta name="game-version" content="1.5.1">
+  <link rel="stylesheet" href="style.css?v=1.5.1">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Neon Invaders">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-  <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 </head>
 <body>
   <div id="game-container">
@@ -145,6 +150,8 @@
             </button>
           </div>
           <button class="btn-secondary" id="open-settings-btn">PARAMÈTRES</button>
+          <button class="btn-secondary hidden" id="install-app-btn" type="button" aria-hidden="true">INSTALLER NOVA BREACH</button>
+          <p id="install-help" class="setting-hint" role="status" hidden>Utilisez le menu de votre navigateur pour installer Nova Breach.</p>
         </div>
         <section id="top-runs" class="top-runs hidden" aria-label="Meilleurs runs">
           <h2 class="stat-label">MEILLEURS RUNS</h2>
@@ -163,7 +170,7 @@
             <p>Périmètre : <span>Les ennemis restent confinés dans la zone de combat !</span></p>
           </div>
         </details>
-        <p id="menu-version" class="menu-footer">Version 1.4.0</p>
+        <p id="menu-version" class="menu-footer">Version 1.5.1</p>
       </div>
     </div>
 
@@ -378,9 +385,8 @@
        circularly import ../main.js by its plain path. A query string here
        would make the browser load main.js as a second, separate module
        instance and bind every button handler twice (toggle buttons such
-       as Pause then appear dead). Players still get fresh code: the
-       update check reloads with a ?v= page URL, and index.html itself
-       is only cached for a few minutes by the CDN. -->
+       as Pause then appear dead). The service worker uses network-first
+       caching for these modules, and activates a new worker only at the menu. -->
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

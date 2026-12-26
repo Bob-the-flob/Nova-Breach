@@ -12,6 +12,7 @@ import { startEnsembleFight, updateEnsembleFight, drawEnsembleBoss, startEnsembl
 import { startCadranFight, updateCadranFight, drawCadranBoss, startCadranVictoryCutscene, updateCadranVictoryCutscene } from './bosses/Cadran.js';
 import { startRucheFight, updateRucheFight, drawRucheBoss, startRucheVictoryCutscene, updateRucheVictoryCutscene, handleRucheCellDeath } from './bosses/Ruche.js';
 import { startUpdateChecks, checkForUpdate } from './update.js';
+import { initInstallButton } from './pwa.js';
 import { GAME_VERSION } from './version.js';
 
 /* ==============================================================
@@ -2058,6 +2059,7 @@ function openSpeedSelection() {
 }
 
 function bindGameEvents() {
+    initInstallButton();
     document.getElementById('start-btn')?.addEventListener('click', () => openShipSelection('start'));
     document.getElementById('post-boss-start-btn')?.addEventListener('click', () => {
         if (localStorage.getItem(BOSS_DEFEATED_KEY) === 'true') openShipSelection('start', 16);
