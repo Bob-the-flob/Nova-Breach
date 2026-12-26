@@ -12,6 +12,7 @@ import { startEnsembleFight, updateEnsembleFight, drawEnsembleBoss, startEnsembl
 import { startCadranFight, updateCadranFight, drawCadranBoss, startCadranVictoryCutscene, updateCadranVictoryCutscene } from './bosses/Cadran.js';
 import { startRucheFight, updateRucheFight, drawRucheBoss, startRucheVictoryCutscene, updateRucheVictoryCutscene, handleRucheCellDeath } from './bosses/Ruche.js';
 import { startUpdateChecks, checkForUpdate } from './update.js';
+import { GAME_VERSION } from './version.js';
 
 /* ==============================================================
    INITIALISATION ET CONTRÔLES HORIZONTAUX
@@ -36,6 +37,91 @@ const UNLOCKED_SHIPS_KEY = 'neon_invaders_unlocked_ships';
 const SELECTED_SHIP_KEY = 'neon_invaders_selected_ship';
 let shipSelectionContext = 'start';
 let startWaveSelection = 1;
+
+/* ==============================================================
+   SCREEN MANAGER (1.4.0)
+   Every overlay screen goes through these helpers instead of scattered
+   classList toggles: showing one screen hides the others, hidden screens
+   leave the tab order (visibility + inert), and focus moves into the
+   newly shown screen (and back out when it closes). All helpers are
+   null-safe so the node test mocks (no DOM elements) keep working.
+   ============================================================== */
+const OVERLAY_SCREEN_IDS = [
+    'start-screen',
+    'settings-screen',
+    'developer-screen',
+    'pause-screen',
+    'levelup-screen',
+    'pregame-screen',
+    'gameover-screen',
+    'victory-screen'
+];
+let lastFocusedElement = null;
+
+export function hideScreen(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('hidden');
+    try { el.inert = true; } catch { /* older engines: visibility still applies */ }
+}
+
+export function showScreen(id) {
+    const el = document.getElementById(id);
+    if (!el) return null;
+    try {
+        const active = document.activeElement;
+        if (active && active !== document.body && !el.contains?.(active)) lastFocusedElement = active;
+    } catch { /* ignore */ }
+    OVERLAY_SCREEN_IDS.forEach((otherId) => {
+        if (otherId !== id) hideScreen(otherId);
+    });
+    el.classList.remove('hidden');
+    try { el.inert = false; } catch { /* ignore */ }
+    try {
+        const target = el.querySelector?.('[data-autofocus]')
+            || el.querySelector?.('button:not(:disabled), input:not(:disabled), summary, [tabindex]');
+        target?.focus?.({ preventScroll: true });
+    } catch { /* ignore */ }
+    return el;
+}
+
+export function hideAllScreens() {
+    OVERLAY_SCREEN_IDS.forEach((id) => hideScreen(id));
+    try { lastFocusedElement?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    lastFocusedElement = null;
+}
+
+export function getVisibleScreenId() {
+    return OVERLAY_SCREEN_IDS.find((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+    }) || null;
+}
+
+const SHIP_DEFS = [
+    {
+        id: 'nova', icon: '✦', accent: '#00f0ff', name: 'Classe : Nova', shortName: 'Nova',
+        weapon: 'Cadence rapide et équilibrée — le vaisseau polyvalent pour apprendre le périmètre.',
+        ability: 'Spécial NOVA : efface les tirs ennemis et inflige de lourds dégâts de zone.',
+        unlockHint: ''
+    },
+    {
+        id: 'destrier', icon: '♞', accent: '#ff007f', name: 'Classe : Destrier', shortName: 'Destrier',
+        weapon: 'Cadence plus lente, tirs dévastateurs et coque héritée du boss de la vague 15.',
+        ability: 'Spécial LASER : faisceau continu maintenu qui perce toute la ligne ennemie.',
+        unlockHint: '🔒 Vaincre le noble Destrier (vague 15) pour débloquer cette classe.'
+    },
+    {
+        id: 'cadran', icon: '🕐', accent: '#ffea00', name: 'Classe : Cadran', shortName: 'Cadran',
+        weapon: 'Double aiguille avant/arrière et canon rotatif en mode 3X : frappe devant et derrière.',
+        ability: 'Spécial BALAYAGE : faisceau tournant qui balaie tout le périmètre autour du vaisseau.',
+        unlockHint: '🔒 Vaincre Cadran (vague 45) pour débloquer cette classe.'
+    }
+];
+
+function getShipDef(shipType) {
+    return SHIP_DEFS.find((def) => def.id === shipType) || SHIP_DEFS[0];
+}
 
 function getTopRuns() {
     const savedRuns = localStorage.getItem(TOP_RUNS_KEY);
@@ -64,9 +150,19 @@ function renderTopRuns() {
 
     const runs = getTopRuns();
     list.innerHTML = '';
-    runs.forEach((run) => {
+    runs.forEach((run, index) => {
         const item = document.createElement('li');
-        item.textContent = `Score ${run.score.toLocaleString()} — Vague ${run.wave} — ${run.kills} destructions — ${formatTime(run.time)}`;
+        item.className = 'top-run-row';
+        const rank = document.createElement('span');
+        rank.className = 'top-run-rank';
+        rank.textContent = `#${index + 1}`;
+        const score = document.createElement('span');
+        score.className = 'top-run-score';
+        score.textContent = run.score.toLocaleString();
+        const meta = document.createElement('span');
+        meta.className = 'top-run-meta';
+        meta.textContent = `Vague ${run.wave} · ${run.kills} ✦ · ${formatTime(run.time)}`;
+        item.append(rank, score, meta);
         list.appendChild(item);
     });
     section.classList.toggle('hidden', runs.length === 0);
@@ -78,6 +174,7 @@ function updateStartOptions() {
     const postEnsembleButton = document.getElementById('post-ensemble-start-btn');
     const postCadranButton = document.getElementById('post-cadran-start-btn');
     const postRucheButton = document.getElementById('post-ruche-start-btn');
+    const checkpointGrid = document.getElementById('checkpoint-grid');
     const bossDefeated = localStorage.getItem(BOSS_DEFEATED_KEY) === 'true';
     const ensembleDefeated = localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true';
     const cadranDefeated = localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true';
@@ -87,6 +184,9 @@ function updateStartOptions() {
     postEnsembleButton?.classList.toggle('hidden', !ensembleDefeated);
     postCadranButton?.classList.toggle('hidden', !cadranDefeated);
     postRucheButton?.classList.toggle('hidden', !rucheDefeated);
+    checkpointGrid?.classList.toggle('hidden', !(bossDefeated || ensembleDefeated || cadranDefeated || rucheDefeated));
+    const versionEl = document.getElementById('menu-version');
+    if (versionEl) versionEl.textContent = `Version ${GAME_VERSION}`;
     renderTopRuns();
 }
 
@@ -216,13 +316,29 @@ export function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+function updatePauseSummary() {
+    const el = document.getElementById('pause-run-summary');
+    if (!el) return;
+    const shipLabel = getShipDef(state.player?.shipType || state.selectedShip).shortName;
+    el.textContent = `Score ${state.score.toLocaleString()} · Vague ${state.wave} · ${formatTime(Math.floor(state.totalPlaySeconds))} · Classe ${shipLabel} · ${state.kills} destructions`;
+}
+
+function setPauseQuitConfirmVisible(visible) {
+    document.getElementById('pause-quit-confirm')?.classList.toggle('hidden', !visible);
+    document.getElementById('pause-actions')?.classList.toggle('hidden', visible);
+    if (visible) {
+        try { document.getElementById('pause-quit-cancel-btn')?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    }
+}
+
 export function togglePause() {
     if ([GameState.PLAYING, GameState.BOSS_FIGHT, GameState.BOSS_CUTSCENE].includes(state.current)) {
         state.pausedFromState = state.current;
         state.current = GameState.PAUSED;
 
-        const pauseScreen = document.getElementById('pause-screen');
-        if (pauseScreen) pauseScreen.classList.remove('hidden');
+        setPauseQuitConfirmVisible(false);
+        updatePauseSummary();
+        showScreen('pause-screen');
 
         const pauseBtn = document.getElementById('pause-btn');
         if (pauseBtn) pauseBtn.textContent = 'REPRENDRE';
@@ -230,8 +346,8 @@ export function togglePause() {
         state.current = state.pausedFromState || GameState.PLAYING;
         state.pausedFromState = null;
 
-        const pauseScreen = document.getElementById('pause-screen');
-        if (pauseScreen) pauseScreen.classList.add('hidden');
+        hideScreen('pause-screen');
+        setPauseQuitConfirmVisible(false);
 
         const pauseBtn = document.getElementById('pause-btn');
         if (pauseBtn) pauseBtn.textContent = 'PAUSE';
@@ -258,26 +374,9 @@ export function returnToMainMenu() {
     state.warnings = [];
     state.trackerQueue = [];
 
-    const pauseScreen = document.getElementById('pause-screen');
-    if (pauseScreen) pauseScreen.classList.add('hidden');
-
-    const bossHealth = document.getElementById('boss-health');
-    if (bossHealth) bossHealth.classList.add('hidden');
-
-    const lvlScreen = document.getElementById('levelup-screen');
-    if (lvlScreen) lvlScreen.classList.add('hidden');
-
-    const victoryScreen = document.getElementById('victory-screen');
-    if (victoryScreen) victoryScreen.classList.add('hidden');
-
-    const goScreen = document.getElementById('gameover-screen');
-    if (goScreen) goScreen.classList.add('hidden');
-
-    const developerScreen = document.getElementById('developer-screen');
-    if (developerScreen) developerScreen.classList.add('hidden');
-
-    const startScreen = document.getElementById('start-screen');
-    if (startScreen) startScreen.classList.remove('hidden');
+    setPauseQuitConfirmVisible(false);
+    document.getElementById('boss-health')?.classList.add('hidden');
+    showScreen('start-screen');
     updateStartOptions();
 
     const pauseBtn = document.getElementById('pause-btn');
@@ -291,11 +390,39 @@ export function returnToMainMenu() {
 // Input Listeners
 window.addEventListener('keydown', (e) => {
     sound.init();
+    // Level-up cards are real buttons: keys 1-4 pick a card directly.
+    if (/^Digit[1-4]$/.test(e.code) || /^Numpad[1-4]$/.test(e.code)) {
+        if (getVisibleScreenId() === 'levelup-screen') {
+            const cards = document.querySelectorAll('#upgrades-container .upgrade-card:not(.maxed):not(:disabled)');
+            const card = cards[Number(e.code.slice(-1)) - 1];
+            if (card) {
+                e.preventDefault();
+                card.click();
+                return;
+            }
+        }
+    }
     if (e.code === 'KeyP' || e.code === 'Escape') {
         const settingsScreen = document.getElementById('settings-screen');
         if (settingsScreen && !settingsScreen.classList.contains('hidden')) {
             if (e.code === 'Escape') document.getElementById('close-settings-btn')?.click();
             return;
+        }
+        if (e.code === 'Escape') {
+            const quitConfirm = document.getElementById('pause-quit-confirm');
+            if (quitConfirm && !quitConfirm.classList.contains('hidden')) {
+                setPauseQuitConfirmVisible(false);
+                return;
+            }
+            if (getVisibleScreenId() === 'pregame-screen') {
+                handlePregameBack();
+                return;
+            }
+            const developerScreen = document.getElementById('developer-screen');
+            if (developerScreen && !developerScreen.classList.contains('hidden')) {
+                document.getElementById('developer-cancel-btn')?.click();
+                return;
+            }
         }
         togglePause();
         return;
@@ -866,30 +993,48 @@ function getActiveShipSkins() {
         : state.player?.shipType === 'cadran' ? CADRAN_SKINS : SHIP_SKINS;
 }
 
-function createActiveStyleCard() {
+function createUpgradeCard({ icon, iconStyle = '', name, badge, desc, descStyle = '', variantClass = '', maxed = false, disabled = false, shortcutIndex = null, onSelect = null }) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'upgrade-card' + (variantClass ? ` ${variantClass}` : '') + (maxed ? ' maxed' : '');
+    card.disabled = disabled;
+    const keyBadge = shortcutIndex !== null ? `<span class="upgrade-key" aria-hidden="true">${shortcutIndex}</span>` : '';
+    card.innerHTML = `
+       <div class="upgrade-icon" ${iconStyle ? `style="${iconStyle}"` : ''}>${icon}</div>
+       <div class="upgrade-info">
+          <div class="upgrade-title">
+             <span>${name}</span>
+             <span><span class="upgrade-level-badge">${badge}</span> ${keyBadge}</span>
+          </div>
+          <div class="upgrade-desc" ${descStyle ? `style="${descStyle}"` : ''}>${desc}</div>
+       </div>`;
+    if (onSelect && !disabled) {
+        card.addEventListener('click', onSelect);
+    }
+    return card;
+}
+
+function createActiveStyleCard(shortcutIndex = null) {
     const styleUpgrade = getActiveStyleUpgrade();
     const skins = getActiveShipSkins();
     const currentSkinIdx = state.player ? state.player.skinIndex : 0;
     const isMaxed = currentSkinIdx >= skins.length - 1;
-    const styleCard = document.createElement('div');
-    styleCard.className = 'upgrade-card style-card' + (isMaxed ? ' maxed' : '');
-    styleCard.innerHTML = `
-       <div class="upgrade-icon" style="background: rgba(255, 234, 0, 0.15); border-color: #ffea00;">${styleUpgrade.icon}</div>
-       <div class="upgrade-info">
-          <div class="upgrade-title">
-             <span>${styleUpgrade.name}</span>
-             <span class="upgrade-level-badge">${isMaxed ? 'MAX' : `Châssis ${currentSkinIdx + 2}/10`}</span>
-          </div>
-          <div class="upgrade-desc" style="color: #f1f5f9;">${styleUpgrade.getDesc(currentSkinIdx)}</div>
-       </div>
-    `;
-    if (!isMaxed) {
-        styleCard.onclick = () => {
+    return createUpgradeCard({
+        icon: styleUpgrade.icon,
+        iconStyle: 'background: rgba(255, 234, 0, 0.15); border-color: #ffea00;',
+        name: styleUpgrade.name,
+        badge: isMaxed ? 'MAX' : `Châssis ${currentSkinIdx + 2}/10`,
+        desc: styleUpgrade.getDesc(currentSkinIdx),
+        descStyle: 'color: #f1f5f9;',
+        variantClass: 'style-card',
+        maxed: isMaxed,
+        disabled: isMaxed,
+        shortcutIndex,
+        onSelect: () => {
             styleUpgrade.apply(state.player);
             closeUpgradeScreen();
-        };
-    }
-    return styleCard;
+        }
+    });
 }
 
 export function updateHearts() {
@@ -918,36 +1063,28 @@ export function presentLevelUpChoices() {
     const container = document.getElementById('upgrades-container');
     if (!container) return;
     container.innerHTML = '';
-    
-    container.appendChild(createActiveStyleCard());
- 
+    container.classList.remove('upgrades-container--grid');
+
+    container.appendChild(createActiveStyleCard(1));
+
     const shuffled = [...RANDOM_UPGRADE_POOL].sort(() => Math.random() - 0.5);
     const choices = shuffled.slice(0, 3);
-    choices.forEach(upg => {
+    choices.forEach((upg, index) => {
         const currentLvl = (state.player && state.player.upgrades[upg.id]) || 0;
         const nextLvl = currentLvl + 1;
-        const card = document.createElement('div');
-        card.className = 'upgrade-card';
-        card.innerHTML = `
-           <div class="upgrade-icon">${upg.icon}</div>
-           <div class="upgrade-info">
-              <div class="upgrade-title">
-                 <span>${upg.name}</span>
-                 <span class="upgrade-level-badge">Niv. ${nextLvl}</span>
-              </div>
-              <div class="upgrade-desc">${upg.getDesc(nextLvl)}</div>
-           </div>
-        `;
-        card.onclick = () => {
-            selectRandomUpgrade(upg);
-        };
-        container.appendChild(card);
+        container.appendChild(createUpgradeCard({
+            icon: upg.icon,
+            name: upg.name,
+            badge: `Niv. ${nextLvl}`,
+            desc: upg.getDesc(nextLvl),
+            shortcutIndex: index + 2,
+            onSelect: () => selectRandomUpgrade(upg)
+        }));
     });
- 
+
     const subTitle = document.getElementById('levelup-subtitle');
     if (subTitle) subTitle.textContent = `FIN DE LA VAGUE ${state.wave} — AMÉLIORATION DISPONIBLE`;
-    const lvlScreen = document.getElementById('levelup-screen');
-    if (lvlScreen) lvlScreen.classList.remove('hidden');
+    showScreen('levelup-screen');
     document.getElementById('change-ship-btn')?.classList.remove('hidden');
 }
  
@@ -960,8 +1097,7 @@ export function selectRandomUpgrade(upg) {
 }
  
 export function closeUpgradeScreen() {
-    const lvlScreen = document.getElementById('levelup-screen');
-    if (lvlScreen) lvlScreen.classList.add('hidden');
+    hideScreen('levelup-screen');
     if (state.current === GameState.BOSS_REWARDS) return;
     if (state.wave === 15 && state.bossActive) return;
 
@@ -969,7 +1105,7 @@ export function closeUpgradeScreen() {
         continueStartupPreparation();
         return;
     }
-    
+
     startWave(state.wave + 1);
     state.current = GameState.PLAYING;
 }
@@ -1018,9 +1154,9 @@ export function showVictoryScreen() {
     if (state.victoryBossType === 'ruche') {
         markRucheDefeated();
     }
-    const el = document.getElementById('victory-screen');
     const timeEl = document.getElementById('victory-time');
     const subtitleEl = document.getElementById('victory-subtitle');
+    const unlockEl = document.getElementById('victory-unlock');
     if (state.victoryBossType === 'ensemble') {
         localStorage.setItem(ENSEMBLE_DEFEATED_KEY, 'true');
         updateStartOptions();
@@ -1034,13 +1170,21 @@ export function showVictoryScreen() {
                     ? 'La reine s\'est enfuie !'
                     : 'Le noble Destrier est vaincu !';
     }
-    if (el) el.classList.remove('hidden');
+    if (unlockEl) {
+        unlockEl.textContent = state.victoryBossType === 'ensemble'
+            ? '🏆 Départ débloqué : VAGUE 31 — Après Ensemble !'
+            : state.victoryBossType === 'cadran'
+                ? '🏆 Classe Cadran débloquée ! Départ débloqué : VAGUE 46 — le périmètre est brisé !'
+                : state.victoryBossType === 'ruche'
+                    ? '🏆 Départ débloqué : VAGUE 61 — Après La Ruche !'
+                    : '🏆 Classe Destrier débloquée ! Départ débloqué : VAGUE 16 !';
+    }
+    showScreen('victory-screen');
     if (timeEl) timeEl.textContent = formatTime(state.totalPlaySeconds);
 }
 
 export function continueFromVictory() {
-    const victoryScreen = document.getElementById('victory-screen');
-    if (victoryScreen) victoryScreen.classList.add('hidden');
+    hideScreen('victory-screen');
     state.bossRewardStage = 0;
     openBossRewards();
 }
@@ -1064,34 +1208,28 @@ export function openBossRewards() {
     const container = document.getElementById('upgrades-container');
     const subtitle = document.getElementById('levelup-subtitle');
     if (!screen || !container || !subtitle) return;
- 
+
     container.innerHTML = '';
+    container.classList.add('upgrades-container--grid');
     document.getElementById('change-ship-btn')?.classList.remove('hidden');
     subtitle.textContent = state.bossRewardStage === 0
         ? 'RÉCOMPENSE BOSS — CHOISISSEZ VOTRE 1ER AMÉLIORATION'
         : 'RÉCOMPENSE BOSS — CHOISISSEZ VOTRE 2E AMÉLIORATION';
- 
-    RANDOM_UPGRADE_POOL.forEach(upg => {
+
+    RANDOM_UPGRADE_POOL.forEach((upg, index) => {
         const currentLvl = (state.player && state.player.upgrades[upg.id]) || 0;
         const nextLvl = currentLvl + 1;
-        const card = document.createElement('div');
-        card.className = 'upgrade-card';
-        card.innerHTML = `
-           <div class="upgrade-icon">${upg.icon}</div>
-           <div class="upgrade-info">
-               <div class="upgrade-title">
-                   <span>${upg.name}</span>
-                   <span class="upgrade-level-badge">Niv. ${nextLvl}</span>
-               </div>
-               <div class="upgrade-desc">${upg.getDesc(nextLvl)}</div>
-           </div>`;
-        card.onclick = () => {
-            applyBossReward(upg);
-        };
-        container.appendChild(card);
+        container.appendChild(createUpgradeCard({
+            icon: upg.icon,
+            name: upg.name,
+            badge: `Niv. ${nextLvl}`,
+            desc: upg.getDesc(nextLvl),
+            shortcutIndex: index < 4 ? index + 1 : null,
+            onSelect: () => applyBossReward(upg)
+        }));
     });
- 
-    screen.classList.remove('hidden');
+
+    showScreen('levelup-screen');
 }
 
 export function openStyleReward() {
@@ -1099,62 +1237,64 @@ export function openStyleReward() {
     const container = document.getElementById('upgrades-container');
     const subtitle = document.getElementById('levelup-subtitle');
     if (!screen || !container || !subtitle) return;
- 
+
     container.innerHTML = '';
+    container.classList.remove('upgrades-container--grid');
     document.getElementById('change-ship-btn')?.classList.remove('hidden');
     subtitle.textContent = 'RÉCOMPENSE BOSS — CHOISISSEZ VOTRE STYLE GRATUIT';
     const styleUpgrade = getActiveStyleUpgrade();
     const skins = getActiveShipSkins();
     const maxed = state.player.skinIndex >= skins.length - 1;
- 
-    const card = document.createElement('div');
-    card.className = 'upgrade-card style-card' + (maxed ? ' maxed' : '');
-    card.innerHTML = `
-       <div class="upgrade-icon" style="background: rgba(255, 234, 0, 0.15); border-color: #ffea00;">${styleUpgrade.icon}</div>
-       <div class="upgrade-info">
-           <div class="upgrade-title">
-              <span>${styleUpgrade.name}</span>
-              <span class="upgrade-level-badge">${maxed ? 'MAX' : `Châssis ${state.player.skinIndex + 2}/10`}</span>
-           </div>
-           <div class="upgrade-desc">${styleUpgrade.getDesc(state.player.skinIndex)}</div>
-       </div>`;
-    card.onclick = () => {
-        if (!maxed) styleUpgrade.apply(state.player);
-        const lvlScreen = document.getElementById('levelup-screen');
-        if (lvlScreen) lvlScreen.classList.add('hidden');
-        state.bossRewardStage = 0;
-        
-        if (state.player) {
-            state.player.maxHealth = Math.max(3, state.player.maxHealth);
-            if (state.player.health < 3) state.player.health = 3;
-            updateHearts();
-        }
 
-        if (startupBossRewardActive) {
-            continueStartupPreparation();
-            return;
+    const card = createUpgradeCard({
+        icon: styleUpgrade.icon,
+        iconStyle: 'background: rgba(255, 234, 0, 0.15); border-color: #ffea00;',
+        name: styleUpgrade.name,
+        badge: maxed ? 'MAX' : `Châssis ${state.player.skinIndex + 2}/10`,
+        desc: styleUpgrade.getDesc(state.player.skinIndex),
+        descStyle: 'color: #f1f5f9;',
+        variantClass: 'style-card',
+        maxed,
+        // Not disabled when maxed: clicking it is how the player confirms
+        // and leaves the boss-reward flow.
+        shortcutIndex: 1,
+        onSelect: () => {
+            if (!maxed) styleUpgrade.apply(state.player);
+            hideScreen('levelup-screen');
+            state.bossRewardStage = 0;
+
+            if (state.player) {
+                state.player.maxHealth = Math.max(3, state.player.maxHealth);
+                if (state.player.health < 3) state.player.health = 3;
+                updateHearts();
+            }
+
+            if (startupBossRewardActive) {
+                continueStartupPreparation();
+                return;
+            }
+
+            const banner = document.getElementById('wave-banner');
+            if (banner) {
+                banner.textContent = 'COMBAT TERMINÉ';
+                banner.classList.add('active');
+            }
+            state.current = GameState.PLAYING;
+            if (state.victoryBossType === 'ensemble' || state.victoryBossType === 'cadran' || state.victoryBossType === 'ruche') {
+                state.bossActive = false;
+                state.boss = null;
+                state.finalVictory = false;
+                state.waveSpawning = false;
+                startWave(state.victoryBossType === 'cadran'
+                    ? SCREEN_LIMIT_BREAK_WAVE
+                    : state.victoryBossType === 'ruche' ? 61 : 31);
+            } else {
+                startWave(16);
+            }
         }
-        
-        const banner = document.getElementById('wave-banner');
-        if (banner) {
-            banner.textContent = 'COMBAT TERMINÉ';
-            banner.classList.add('active');
-        }
-        state.current = GameState.PLAYING;
-        if (state.victoryBossType === 'ensemble' || state.victoryBossType === 'cadran' || state.victoryBossType === 'ruche') {
-            state.bossActive = false;
-            state.boss = null;
-            state.finalVictory = false;
-            state.waveSpawning = false;
-            startWave(state.victoryBossType === 'cadran'
-                ? SCREEN_LIMIT_BREAK_WAVE
-                : state.victoryBossType === 'ruche' ? 61 : 31);
-        } else {
-            startWave(16);
-        }
-    };
+    });
     container.appendChild(card);
-    screen.classList.remove('hidden');
+    showScreen('levelup-screen');
 }
 
 document.addEventListener('click', (event) => {
@@ -1171,7 +1311,8 @@ export function endGame() {
     state.current = GameState.GAMEOVER;
     sound.playExplosion(true);
     saveTopRun();
-    if (state.score > state.highScore) {
+    const isNewRecord = state.score > state.highScore && state.score > 0;
+    if (isNewRecord) {
         state.highScore = state.score;
         localStorage.setItem('neon_invaders_high', state.highScore.toString());
     }
@@ -1180,14 +1321,15 @@ export function endGame() {
     const goWave = document.getElementById('go-wave');
     const goKills = document.getElementById('go-kills');
     const goSpeed = document.getElementById('go-speed');
+    const goRecordBadge = document.getElementById('go-record-badge');
+    if (goRecordBadge) goRecordBadge.classList.toggle('hidden', !isNewRecord);
     if (goScore) goScore.textContent = state.score.toLocaleString();
     if (goBest) goBest.textContent = state.highScore.toLocaleString();
     if (goWave) goWave.textContent = state.wave;
     if (goKills) goKills.textContent = state.kills;
     if (goSpeed) goSpeed.textContent = `${state.gameSpeed % 1 === 0 ? state.gameSpeed : state.gameSpeed.toFixed(2)}x`;
-    
-    const goScreen = document.getElementById('gameover-screen');
-    if (goScreen) goScreen.classList.remove('hidden');
+
+    showScreen('gameover-screen');
 }
 
 export function initGame(startAtWave = null) {
@@ -1235,12 +1377,9 @@ export function initGame(startAtWave = null) {
     
     updateHearts();
     
-    document.getElementById('start-screen')?.classList.add('hidden');
-    document.getElementById('levelup-screen')?.classList.add('hidden');
-    document.getElementById('gameover-screen')?.classList.add('hidden');
-    document.getElementById('pause-screen')?.classList.add('hidden');
-    document.getElementById('settings-screen')?.classList.add('hidden');
-    document.getElementById('developer-screen')?.classList.add('hidden');
+    hideAllScreens();
+    setPauseQuitConfirmVisible(false);
+    state.pausedFromState = null;
     document.getElementById('boss-health')?.classList.add('hidden');
     
     const pauseBtn = document.getElementById('pause-btn');
@@ -1771,56 +1910,151 @@ export function setGameSpeed(speed) {
     return clamped;
 }
 
-function openSpeedSelection() {
-    const screen = document.getElementById('speed-selection-screen');
-    const slider = document.getElementById('speed-selection-slider');
-    const valueLabel = document.getElementById('speed-selection-val');
-    if (!screen || !slider) return;
+let pregameStep = 1;
 
-    // Repartir de la dernière vitesse utilisée, comme le réglage le faisait.
-    const stored = getStoredGameSpeed();
-    slider.value = String(stored);
-    if (valueLabel) valueLabel.textContent = formatGameSpeed(stored);
-    screen.classList.remove('hidden');
+function syncSpeedPresets() {
+    const slider = document.getElementById('speed-selection-slider');
+    const current = slider ? parseFloat(slider.value) : NaN;
+    document.querySelectorAll?.('.speed-preset').forEach((btn) => {
+        btn.classList.toggle('active', Number.isFinite(current) && parseFloat(btn.dataset?.speed) === current);
+    });
 }
 
-function openShipSelection(context, startAtWave = 1) {
-    shipSelectionContext = context;
-    startWaveSelection = startAtWave;
-    const screen = document.getElementById('ship-selection-screen');
-    const options = document.getElementById('ship-selection-options');
-    const cancelButton = document.getElementById('ship-selection-cancel-btn');
-    if (!screen || !options) return;
+function updatePregameSummary() {
+    const el = document.getElementById('pregame-summary');
+    if (!el) return;
+    const slider = document.getElementById('speed-selection-slider');
+    const speed = slider ? parseFloat(slider.value) : getStoredGameSpeed();
+    const def = getShipDef(state.selectedShip);
+    el.textContent = `${def.name} · Départ : vague ${startWaveSelection} · Vitesse : ${formatGameSpeed(Number.isFinite(speed) ? speed : 1)}`;
+    syncSpeedPresets();
+}
 
+function setPregameStep(step) {
+    pregameStep = step;
+    const isUpgrade = shipSelectionContext === 'upgrade';
+    const shipPanel = document.getElementById('pregame-ship-panel');
+    const speedPanel = document.getElementById('pregame-speed-panel');
+    const stepsEl = document.getElementById('pregame-steps');
+    const shipPill = document.getElementById('pregame-step-ship-pill');
+    const speedPill = document.getElementById('pregame-step-speed-pill');
+    const titleEl = document.getElementById('pregame-title');
+    const subtitleEl = document.getElementById('pregame-subtitle');
+    const continueBtn = document.getElementById('pregame-continue-btn');
+    const cancelBtn = document.getElementById('pregame-cancel-btn');
+
+    shipPanel?.classList.toggle('hidden', step !== 1);
+    speedPanel?.classList.toggle('hidden', step !== 2 || isUpgrade);
+    stepsEl?.classList.toggle('hidden', isUpgrade);
+    shipPill?.classList.toggle('active', step === 1);
+    shipPill?.classList.toggle('done', step === 2);
+    speedPill?.classList.toggle('active', step === 2);
+    if (step === 2) {
+        speedPill?.setAttribute?.('aria-current', 'step');
+        shipPill?.removeAttribute?.('aria-current');
+    } else {
+        shipPill?.setAttribute?.('aria-current', 'step');
+        speedPill?.removeAttribute?.('aria-current');
+    }
+    if (titleEl) titleEl.textContent = isUpgrade ? 'CHANGEZ DE VAISSEAU' : 'PRÉPARATION';
+    if (subtitleEl) subtitleEl.textContent = isUpgrade
+        ? 'LE NOUVEAU VAISSEAU REMPLACE L\'ACTUEL'
+        : shipSelectionContext === 'developer'
+            ? 'CLASSE, VITESSE ET DÉPART PERSONNALISÉ'
+            : 'CLASSE PUIS VITESSE';
+    continueBtn?.classList.toggle('hidden', isUpgrade);
+    if (cancelBtn) cancelBtn.textContent = isUpgrade ? 'RETOUR SANS CHANGER' : 'ANNULER';
+    updatePregameSummary();
+}
+
+function renderPregameShipCards() {
+    const options = document.getElementById('ship-selection-options');
+    if (!options) return;
     options.innerHTML = '';
-    getUnlockedShips().forEach((shipType) => {
+    const unlocked = getUnlockedShips();
+    SHIP_DEFS.forEach((def) => {
+        const isUnlocked = unlocked.includes(def.id);
+        const isSelected = isUnlocked && state.selectedShip === def.id;
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn-secondary ship-option';
-        button.textContent = { nova: 'Classe : Nova', destrier: 'Classe : Destrier', cadran: 'Classe : Cadran' }[shipType] ?? 'Classe : Nova';
-        button.setAttribute('aria-pressed', String(state.selectedShip === shipType));
-        button.addEventListener('click', () => {
-            saveSelectedShip(shipType);
-            screen.classList.add('hidden');
-            if (shipSelectionContext === 'upgrade') {
-                state.player?.setShipType(shipType);
-                updateHud();
-                const subtitle = document.getElementById('levelup-subtitle');
-                if (state.current === GameState.BOSS_REWARDS && subtitle?.textContent.includes('STYLE GRATUIT')) {
-                    openStyleReward();
-                } else if (state.current === GameState.UPGRADING) {
-                    const styleCard = document.querySelector('#upgrades-container .style-card');
-                    styleCard?.replaceWith(createActiveStyleCard());
+        button.className = 'ship-card' + (isSelected ? ' selected' : '') + (!isUnlocked ? ' locked' : '');
+        button.disabled = !isUnlocked;
+        button.setAttribute('aria-pressed', String(isSelected));
+        if (!isUnlocked) button.setAttribute('aria-label', `${def.name} — verrouillée`);
+        button.style.setProperty('--ship-accent', def.accent);
+        button.innerHTML = `
+            <span class="ship-card-icon" aria-hidden="true">${isUnlocked ? def.icon : '🔒'}</span>
+            <span class="ship-card-info">
+                <span class="ship-card-name">${def.name}</span>
+                <span class="ship-card-desc" style="display:block">${def.weapon}</span>
+                <span class="${isUnlocked ? 'ship-card-ability' : 'ship-card-desc'}" style="display:block">${isUnlocked ? def.ability : def.unlockHint}</span>
+            </span>
+            ${isSelected ? '<span class="ship-card-selected-badge">SÉLECTIONNÉE</span>' : ''}`;
+        if (isUnlocked) {
+            button.addEventListener('click', () => {
+                sound.init();
+                saveSelectedShip(def.id);
+                if (shipSelectionContext === 'upgrade') {
+                    state.player?.setShipType(def.id);
+                    updateHud();
+                    const subtitle = document.getElementById('levelup-subtitle');
+                    if (state.current === GameState.BOSS_REWARDS && subtitle?.textContent.includes('STYLE GRATUIT')) {
+                        openStyleReward();
+                    } else {
+                        if (state.current === GameState.UPGRADING) {
+                            const styleCard = document.querySelector('#upgrades-container .style-card');
+                            styleCard?.replaceWith(createActiveStyleCard(
+                                Array.from(document.querySelectorAll('#upgrades-container .upgrade-card')).indexOf(styleCard) + 1 || null
+                            ));
+                        }
+                        showScreen('levelup-screen');
+                    }
+                } else {
+                    renderPregameShipCards();
+                    updatePregameSummary();
                 }
-            } else {
-                openSpeedSelection();
-            }
-        });
+            });
+        }
         options.appendChild(button);
     });
-    if (cancelButton) cancelButton.classList.toggle('hidden', context === 'upgrade');
-    if (context === 'start') document.getElementById('start-screen')?.classList.add('hidden');
-    screen.classList.remove('hidden');
+}
+
+function handlePregameBack() {
+    if (pregameStep === 2) {
+        setPregameStep(1);
+        try { document.getElementById('pregame-continue-btn')?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+        return;
+    }
+    if (shipSelectionContext === 'upgrade') showScreen('levelup-screen');
+    else if (shipSelectionContext === 'developer') showScreen('developer-screen');
+    else if (shipSelectionContext === 'restart') showScreen('gameover-screen');
+    else showScreen('start-screen');
+}
+
+function openPregameWizard(context = 'start', startAtWave = 1) {
+    shipSelectionContext = context;
+    startWaveSelection = startAtWave;
+    const screen = document.getElementById('pregame-screen');
+    if (!screen) return;
+    if (!getUnlockedShips().includes(state.selectedShip)) saveSelectedShip('nova');
+    renderPregameShipCards();
+    const slider = document.getElementById('speed-selection-slider');
+    const valueLabel = document.getElementById('speed-selection-val');
+    const stored = getStoredGameSpeed();
+    if (slider) slider.value = String(stored);
+    if (valueLabel) valueLabel.textContent = formatGameSpeed(stored);
+    setPregameStep(1);
+    showScreen('pregame-screen');
+}
+
+// Legacy wrappers kept so older call sites in bindGameEvents keep working.
+function openShipSelection(context, startAtWave = 1) {
+    openPregameWizard(context, startAtWave);
+}
+
+function openSpeedSelection() {
+    openPregameWizard(shipSelectionContext || 'start', startWaveSelection);
+    setPregameStep(2);
 }
 
 function bindGameEvents() {
@@ -1838,9 +2072,14 @@ function bindGameEvents() {
         if (localStorage.getItem(RUCHE_DEFEATED_KEY) === 'true') openShipSelection('start', 61);
     });
     document.getElementById('change-ship-btn')?.addEventListener('click', () => openShipSelection('upgrade'));
-    document.getElementById('ship-selection-cancel-btn')?.addEventListener('click', () => {
-        document.getElementById('ship-selection-screen')?.classList.add('hidden');
-        if (shipSelectionContext === 'start') document.getElementById('start-screen')?.classList.remove('hidden');
+    document.getElementById('pregame-cancel-btn')?.addEventListener('click', () => {
+        sound.init();
+        handlePregameBack();
+    });
+    document.getElementById('pregame-continue-btn')?.addEventListener('click', () => {
+        sound.init();
+        setPregameStep(2);
+        try { document.getElementById('speed-selection-slider')?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
     });
     document.getElementById('restart-btn')?.addEventListener('click', () => {
         // Même parcours que les boutons de démarrage : classe puis vitesse.
@@ -1851,7 +2090,28 @@ function bindGameEvents() {
     });
     document.getElementById('pause-btn')?.addEventListener('click', togglePause);
     document.getElementById('resume-btn')?.addEventListener('click', togglePause);
-    document.getElementById('quit-menu-btn')?.addEventListener('click', returnToMainMenu);
+    document.getElementById('pause-restart-btn')?.addEventListener('click', () => {
+        sound.init();
+        // Quick restart of a fresh run with the current class/speed;
+        // initGame hides the pause screen through the screen manager.
+        state.pausedFromState = null;
+        setPauseQuitConfirmVisible(false);
+        initGame(state.developerMode ? state.developerStartWave : 1);
+    });
+    document.getElementById('quit-menu-btn')?.addEventListener('click', () => {
+        sound.init();
+        setPauseQuitConfirmVisible(true);
+    });
+    document.getElementById('pause-quit-cancel-btn')?.addEventListener('click', () => {
+        setPauseQuitConfirmVisible(false);
+    });
+    document.getElementById('pause-quit-confirm-btn')?.addEventListener('click', () => {
+        returnToMainMenu();
+    });
+    document.getElementById('go-menu-btn')?.addEventListener('click', () => {
+        sound.init();
+        returnToMainMenu();
+    });
     updateStartOptions();
 
     // Settings Modal
@@ -1888,26 +2148,29 @@ function bindGameEvents() {
         joystickPositionSetting?.classList.toggle('hidden', mode !== 'joystick');
         localStorage.setItem('neon_invaders_touch_control', mode);
         if (mode !== 'joystick') resetJoystick();
+        updateSettingsPreview();
     };
     updateControlMode(state.touchControlMode);
     openSettingsBtn?.addEventListener('click', () => {
         sound.init();
         settingsReturnToPause = false;
-        settingsScreen?.classList.remove('hidden');
+        showScreen('settings-screen');
     });
 
     pauseSettingsBtn?.addEventListener('click', () => {
         sound.init();
         settingsReturnToPause = true;
-        document.getElementById('pause-screen')?.classList.add('hidden');
-        settingsScreen?.classList.remove('hidden');
+        showScreen('settings-screen');
     });
 
     closeSettingsBtn?.addEventListener('click', () => {
-        settingsScreen?.classList.add('hidden');
-        if (settingsReturnToPause) {
-            document.getElementById('pause-screen')?.classList.remove('hidden');
+        hideScreen('settings-screen');
+        if (settingsReturnToPause || state.current === GameState.PAUSED) {
             settingsReturnToPause = false;
+            updatePauseSummary();
+            showScreen('pause-screen');
+        } else {
+            showScreen('start-screen');
         }
     });
 
@@ -1925,8 +2188,7 @@ function bindGameEvents() {
         if (developerCodeError) developerCodeError.textContent = '';
         if (developerWaveError) developerWaveError.textContent = '';
         if (developerWave) developerWave.value = '1';
-        settingsScreen?.classList.add('hidden');
-        developerScreen?.classList.remove('hidden');
+        showScreen('developer-screen');
         developerWave?.focus();
     });
 
@@ -1942,8 +2204,7 @@ function bindGameEvents() {
     });
 
     developerCancelBtn?.addEventListener('click', () => {
-        developerScreen?.classList.add('hidden');
-        settingsScreen?.classList.remove('hidden');
+        showScreen('settings-screen');
     });
 
     volumeSlider?.addEventListener('input', (e) => {
@@ -1959,6 +2220,7 @@ function bindGameEvents() {
         mobileJoystick?.style.setProperty('bottom', bottom);
         if (controlHeightVal) controlHeightVal.textContent = bottom;
         localStorage.setItem('neon_invaders_control_height', String(height));
+        updateSettingsPreview();
     };
     const savedControlHeight = localStorage.getItem('neon_invaders_control_height');
     const parsedControlHeight = Number(savedControlHeight);
@@ -1980,6 +2242,7 @@ function bindGameEvents() {
         mobileJoystick.style.left = `${left}px`;
         if (joystickPositionVal) joystickPositionVal.textContent = `${position}%`;
         localStorage.setItem('neon_invaders_joystick_position', String(position));
+        updateSettingsPreview();
     };
     const savedJoystickPosition = localStorage.getItem('neon_invaders_joystick_position');
     const parsedJoystickPosition = Number(savedJoystickPosition);
@@ -2002,6 +2265,7 @@ function bindGameEvents() {
         } else {
             touchNovaBtn.classList.remove('pos-left');
         }
+        updateSettingsPreview();
     };
 
     posLeftRadio?.addEventListener('change', () => {
@@ -2020,16 +2284,71 @@ function bindGameEvents() {
     joystickControlRadio.checked = state.touchControlMode === 'joystick';
     updateNovaPos(posLeftRadio?.checked ? 'left' : 'right');
 
+    // Live preview of the touch controls + reset-to-defaults.
+    function updateSettingsPreview() {
+        const stage = document.querySelector('.settings-preview-stage');
+        const previewJoystick = document.getElementById('settings-preview-joystick');
+        const previewNova = document.getElementById('settings-preview-nova');
+        const previewDrag = document.getElementById('settings-preview-drag');
+        const height = Number(controlHeightSlider?.value ?? 24);
+        const bottom = `${8 + Math.min(28, (Number.isFinite(height) ? Math.max(0, height) : 24) / 160 * 28)}px`;
+        if (previewJoystick) previewJoystick.style.bottom = bottom;
+        if (previewNova) previewNova.style.bottom = bottom;
+        if (previewDrag) previewDrag.style.bottom = `calc(${bottom} + 6px)`;
+        if (previewJoystick && stage) {
+            const pct = Math.max(0, Math.min(100, Number(joystickPositionSlider?.value ?? 0) || 0));
+            const stageWidth = stage.clientWidth || 260;
+            previewJoystick.style.left = `${8 + (stageWidth - 52) * pct / 100}px`;
+        }
+        if (previewNova) {
+            const novaLeft = document.getElementById('nova-pos-left')?.checked;
+            previewNova.style.right = novaLeft ? 'auto' : '10px';
+            previewNova.style.left = novaLeft ? '10px' : 'auto';
+            if (novaLeft && previewJoystick && stage && document.body.classList.contains('joystick-enabled')) {
+                // Keep both previews readable: NOVA stays left, joystick follows its slider.
+                previewJoystick.style.zIndex = '1';
+            }
+        }
+    }
+    updateSettingsPreview();
+
+    document.getElementById('reset-settings-btn')?.addEventListener('click', () => {
+        sound.init();
+        if (volumeSlider) {
+            volumeSlider.value = '1';
+            sound.setVolume(1);
+            if (volumeVal) volumeVal.textContent = '100%';
+        }
+        if (dragControlRadio) dragControlRadio.checked = true;
+        updateControlMode('drag');
+        if (controlHeightSlider) controlHeightSlider.value = '24';
+        updateControlHeight(24);
+        if (joystickPositionSlider) joystickPositionSlider.value = '0';
+        updateJoystickPosition(0);
+        if (posRightRadio) posRightRadio.checked = true;
+        updateNovaPos('right');
+        updateSettingsPreview();
+    });
+
     // Sélecteur de vitesse pré-partie (après le choix de classe).
     const speedSlider = document.getElementById('speed-selection-slider');
     const speedValueLabel = document.getElementById('speed-selection-val');
     speedSlider?.addEventListener('input', (e) => {
         const speed = parseFloat(e.target.value);
         if (speedValueLabel) speedValueLabel.textContent = formatGameSpeed(speed);
+        updatePregameSummary();
+    });
+    document.querySelectorAll('.speed-preset').forEach((preset) => {
+        preset.addEventListener('click', () => {
+            sound.init();
+            if (!speedSlider) return;
+            speedSlider.value = preset.dataset.speed;
+            speedSlider.dispatchEvent(new Event('input', { bubbles: true }));
+        });
     });
     document.getElementById('speed-launch-btn')?.addEventListener('click', () => {
         setGameSpeed(speedSlider ? parseFloat(speedSlider.value) : getStoredGameSpeed());
-        document.getElementById('speed-selection-screen')?.classList.add('hidden');
+        hideScreen('pregame-screen');
         if (shipSelectionContext === 'developer') {
             state.developerMode = true;
             state.developerStartWave = startWaveSelection;
@@ -2037,8 +2356,8 @@ function bindGameEvents() {
         initGame(startWaveSelection);
     });
     document.getElementById('speed-back-btn')?.addEventListener('click', () => {
-        document.getElementById('speed-selection-screen')?.classList.add('hidden');
-        openShipSelection(shipSelectionContext, startWaveSelection);
+        sound.init();
+        handlePregameBack();
     });
 }
 

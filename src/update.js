@@ -14,12 +14,12 @@ const RELOAD_ATTEMPT_KEY = 'neon_invaders_update_reload_attempt';
 let pendingVersion = null;
 
 // True only when the player is on the main menu with no other overlay
-// (settings, developer, ship selection) open.
+// (settings, developer, pre-game wizard) open.
 function isOnMainMenu() {
     if (state.current !== GameState.MENU) return false;
     const startScreen = document.getElementById('start-screen');
     if (!startScreen || startScreen.classList.contains('hidden')) return false;
-    const overlays = ['settings-screen', 'developer-screen', 'ship-selection-screen'];
+    const overlays = ['settings-screen', 'developer-screen', 'pregame-screen', 'pause-screen', 'levelup-screen', 'gameover-screen', 'victory-screen'];
     return overlays.every((id) => document.getElementById(id)?.classList.contains('hidden'));
 }
 
