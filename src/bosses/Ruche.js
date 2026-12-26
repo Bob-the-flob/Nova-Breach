@@ -38,6 +38,8 @@ export const RUCHE_PHASE2_SPAWN_COOLDOWN = 180; // 3 seconds at 60 simulation st
 export const RUCHE_HEALER_INTERVAL = 200;
 export const RUCHE_HEALER_AMOUNT = 4;
 export const RUCHE_PHASE2_FAST_MULT = 0.75;
+export const RUCHE_RAGE_ORBIT_SPEED = 0.02; // radians per simulation step (clockwise)
+export const RUCHE_RAGE_ORBIT_TRANSITION_FRAMES = 48;
 export const RUCHE_CELL_SCORE = 400;
 export const RUCHE_DAMAGE_DISABLE = 999999;
 // Upward launch when the queen abandons the hive. Accelerates each frame.
@@ -63,6 +65,12 @@ export const RUCHE_ROLE_COLORS = {
 };
 
 const TAU = Math.PI * 2;
+const RUCHE_RAGE_FRONT_ANGLE = Math.PI / 2; // initially faces down toward the player
+const RUCHE_RAGE_ORBIT_OFFSETS = [0, TAU / 3, TAU * 2 / 3];
+
+function angleDifference(to, from) {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
 
 function makeCell(id, role, angle, unfoldIndex, timers) {
     const maxHp = RUCHE_CELL_HP[role];
@@ -101,6 +109,9 @@ class Ruche extends Boss {
         this.phase2Triggered = false;
         this.phase3Triggered = false;
         this.phase2Timer = 0;
+        this.rageOrbitStarted = false;
+        this.rageOrbitAngle = RUCHE_RAGE_FRONT_ANGLE;
+        this.rageOrbitProgress = 0;
         this.fanCooldown = RUCHE_PHASE2_FAN_COOLDOWN;
         this.fanVolley = 0;
         this.batteryPorteuseSpawned = false;
@@ -190,6 +201,55 @@ class Ruche extends Boss {
         return false;
     }
 
+    startRageOrbit() {
+        if (this.rageOrbitStarted) return;
+        const cells = this.livingCells();
+        if (cells.length === 0) return;
+        this.rageOrbitStarted = true;
+        this.rageOrbitAngle = RUCHE_RAGE_FRONT_ANGLE;
+        this.rageOrbitProgress = 0;
+
+        // Match the survivors to the nearest trio of slots without reversing their
+        // order. This avoids crossings even when the survivors start clustered.
+        cells.sort((a, b) => angleDifference(a.angle, this.rageOrbitAngle)
+            - angleDifference(b.angle, this.rageOrbitAngle));
+        let bestShift = 0;
+        let bestCost = Infinity;
+        for (let shift = 0; shift < RUCHE_RAGE_ORBIT_OFFSETS.length; shift++) {
+            let cost = 0;
+            for (let i = 0; i < cells.length; i++) {
+                const offset = RUCHE_RAGE_ORBIT_OFFSETS[(shift + i) % RUCHE_RAGE_ORBIT_OFFSETS.length];
+                const delta = angleDifference(this.rageOrbitAngle + offset, cells[i].angle);
+                cost += delta * delta;
+            }
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestShift = shift;
+            }
+        }
+        for (let i = 0; i < cells.length; i++) {
+            const cell = cells[i];
+            cell.rageOrbitOffset = RUCHE_RAGE_ORBIT_OFFSETS[(bestShift + i) % RUCHE_RAGE_ORBIT_OFFSETS.length];
+            cell.rageOrbitStartAngle = cell.angle;
+            cell.rageOrbitAngleChange = angleDifference(this.rageOrbitAngle + cell.rageOrbitOffset, cell.angle);
+        }
+    }
+
+    updateRageOrbit() {
+        if (!this.rageOrbitStarted || this.introTimer > 0 || this.escaping || this.getPhase() !== 2) return;
+        if (this.rageOrbitProgress < RUCHE_RAGE_ORBIT_TRANSITION_FRAMES) {
+            this.rageOrbitProgress++;
+        } else {
+            this.rageOrbitAngle += RUCHE_RAGE_ORBIT_SPEED;
+        }
+        const progress = this.rageOrbitProgress / RUCHE_RAGE_ORBIT_TRANSITION_FRAMES;
+        const eased = progress * progress * (3 - 2 * progress);
+        const rotation = this.rageOrbitAngle - RUCHE_RAGE_FRONT_ANGLE;
+        for (const cell of this.livingCells()) {
+            cell.angle = cell.rageOrbitStartAngle + cell.rageOrbitAngleChange * eased + rotation;
+        }
+    }
+
     updateMotion() {
         this.tick++;
         const margin = this.orbitRadius() + this.cellRadius() + 16;
@@ -203,6 +263,7 @@ class Ruche extends Boss {
             }
         }
         this.y = Math.max(140, state.height * 0.28) + Math.sin(this.tick * 0.013) * 12;
+        this.updateRageOrbit();
     }
 
     spawnDrone(type, x, y, _consumeBudget = true) {
@@ -434,6 +495,7 @@ function checkRuchePhaseTransitions(boss) {
     if (!boss.phase2Triggered && living <= 3 && living > 0) {
         boss.phase2Triggered = true;
         boss.phase2Timer = 0;
+        boss.startRageOrbit();
         boss.fanCooldown = 120;
         boss.batteryPorteuseSpawned = false;
         state.enemyBullets = [];
