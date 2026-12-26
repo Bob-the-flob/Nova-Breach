@@ -11,7 +11,10 @@ package installation is needed.
 Serve the repository over HTTPS and open the game in a browser. The web app
 manifest and the MK-I SCOUT Nova ship icons are in `manifest.json`, `icon.svg`,
 and the PNG icon files. Use the browser's **Install app** / **Add to Home
-Screen** command to install it.
+Screen** command to install it. When the browser reports that installation is
+available, the main menu also shows **INSTALLER NOVA BREACH**. The button hides
+after installation or when the app is launched in standalone mode. If the native
+prompt is dismissed, browser-menu instructions remain available instead.
 
 `sw.js` precaches the complete app shell, including every JavaScript module,
 so the installed game can launch offline after its first online load. Online

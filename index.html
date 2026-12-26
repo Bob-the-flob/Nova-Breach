@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js, version.json and
        sw.js on every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.5.0">
-  <link rel="stylesheet" href="style.css?v=1.5.0">
+  <meta name="game-version" content="1.5.1">
+  <link rel="stylesheet" href="style.css?v=1.5.1">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <meta name="mobile-web-app-capable" content="yes">
@@ -150,6 +150,8 @@
             </button>
           </div>
           <button class="btn-secondary" id="open-settings-btn">PARAMÈTRES</button>
+          <button class="btn-secondary hidden" id="install-app-btn" type="button" aria-hidden="true">INSTALLER NOVA BREACH</button>
+          <p id="install-help" class="setting-hint" role="status" hidden>Utilisez le menu de votre navigateur pour installer Nova Breach.</p>
         </div>
         <section id="top-runs" class="top-runs hidden" aria-label="Meilleurs runs">
           <h2 class="stat-label">MEILLEURS RUNS</h2>
@@ -168,7 +170,7 @@
             <p>Périmètre : <span>Les ennemis restent confinés dans la zone de combat !</span></p>
           </div>
         </details>
-        <p id="menu-version" class="menu-footer">Version 1.5.0</p>
+        <p id="menu-version" class="menu-footer">Version 1.5.1</p>
       </div>
     </div>
 

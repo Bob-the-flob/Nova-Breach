@@ -97,3 +97,106 @@ export function activatePWAUpdate(waitingWorker) {
         }
     });
 }
+
+// ---------------------------------------------------------------------------
+// Main-menu install button
+// ---------------------------------------------------------------------------
+let deferredInstallPrompt = null;
+let installButton = null;
+let installHelp = null;
+let installButtonBound = false;
+let installPromptDismissed = false;
+let appInstalled = false;
+
+export function isAppInstalled() {
+    if (appInstalled) return true;
+    if (typeof window === 'undefined') return false;
+
+    const standalone = typeof window.matchMedia === 'function'
+        && window.matchMedia('(display-mode: standalone)')?.matches;
+    const iosStandalone = typeof navigator !== 'undefined' && navigator.standalone === true;
+    return Boolean(standalone || iosStandalone);
+}
+
+function updateInstallButton() {
+    if (typeof document === 'undefined') return;
+    if (!installButton) installButton = document.getElementById('install-app-btn');
+    if (!installHelp) installHelp = document.getElementById('install-help');
+    if (!installButton) return;
+
+    const installed = isAppInstalled();
+    const visible = !installed && (Boolean(deferredInstallPrompt) || installPromptDismissed);
+    installButton.classList.toggle('hidden', !visible);
+    installButton.setAttribute('aria-hidden', String(!visible));
+
+    // A native prompt can only be shown once. If the player dismisses it,
+    // keep the button available and explain the browser-menu fallback.
+    const showHelp = visible && !deferredInstallPrompt && installPromptDismissed;
+    if (installHelp) installHelp.hidden = !showHelp;
+}
+
+function handleBeforeInstallPrompt(event) {
+    // The browser will not show its own mini-infobar; our main-menu button
+    // becomes the entry point instead.
+    event.preventDefault();
+    if (isAppInstalled()) {
+        deferredInstallPrompt = null;
+        installPromptDismissed = false;
+        updateInstallButton();
+        return;
+    }
+    deferredInstallPrompt = event;
+    installPromptDismissed = false;
+    updateInstallButton();
+}
+
+function handleAppInstalled() {
+    appInstalled = true;
+    deferredInstallPrompt = null;
+    installPromptDismissed = false;
+    updateInstallButton();
+}
+
+async function handleInstallClick() {
+    const promptEvent = deferredInstallPrompt;
+    if (!promptEvent || isAppInstalled()) {
+        updateInstallButton();
+        return;
+    }
+
+    // BeforeInstallPromptEvent.prompt() is one-shot. Clear it before awaiting
+    // the choice so a second click cannot invoke the same native prompt twice.
+    deferredInstallPrompt = null;
+    try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice?.outcome === 'accepted') {
+            handleAppInstalled();
+        } else {
+            installPromptDismissed = true;
+        }
+    } catch (error) {
+        installPromptDismissed = true;
+        console.warn('Unable to open the install prompt.', error);
+    }
+    updateInstallButton();
+}
+
+export function initInstallButton() {
+    if (typeof document === 'undefined') return;
+    installButton = document.getElementById('install-app-btn');
+    if (!installButton) return;
+
+    if (!installButtonBound) {
+        installButton.addEventListener('click', handleInstallClick);
+        installButtonBound = true;
+    }
+    updateInstallButton();
+}
+
+// Register these listeners as soon as the PWA module is evaluated, before the
+// game's DOMContentLoaded handler. This avoids missing an early browser prompt.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+}
