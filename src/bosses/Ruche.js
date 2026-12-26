@@ -34,6 +34,7 @@ export const RUCHE_ALIVE_CAP_ABS = 18;
 export const RUCHE_ENEMY_BULLET_CAP = 220;
 export const RUCHE_PHASE2_FAN_COOLDOWN = 300;
 export const RUCHE_PHASE2_BATTERY_DELAY = 900;
+export const RUCHE_PHASE2_SPAWN_COOLDOWN = 180; // 3 seconds at 60 simulation steps/s.
 export const RUCHE_HEALER_INTERVAL = 200;
 export const RUCHE_HEALER_AMOUNT = 4;
 export const RUCHE_PHASE2_FAST_MULT = 0.75;
@@ -43,11 +44,15 @@ export const RUCHE_DAMAGE_DISABLE = 999999;
 export const RUCHE_ESCAPE_SPEED = 1.6;
 export const RUCHE_ESCAPE_ACCEL = 0.12;
 
+const RUCHE_PHASE2_SPAWN_TYPES = ['healer', 'splitter', 'tracker'];
+
 export const RUCHE_DRONE_TUNING = {
     mini_drone: { hp: 1, speedY: 2.1 },
     splitter: { hp: 8, speedY: 0.95 },
     healer: { hp: 10, speedY: 0.75 },
-    battery: { hp: 14, speedY: 0.7 }
+    battery: { hp: 14, speedY: 0.7 },
+    // Trackers use their standard HP and dedicated movement speed.
+    tracker: {}
 };
 
 export const RUCHE_ROLE_COLORS = {
@@ -204,9 +209,11 @@ class Ruche extends Boss {
         const tuning = RUCHE_DRONE_TUNING[type];
         if (!tuning) return null;
         const drone = new Invader(x, y, type, state.wave);
-        drone.maxHp = tuning.hp;
-        drone.hp = tuning.hp;
-        drone.speedY = tuning.speedY;
+        if (tuning.hp !== undefined) {
+            drone.maxHp = tuning.hp;
+            drone.hp = tuning.hp;
+        }
+        if (tuning.speedY !== undefined) drone.speedY = tuning.speedY;
         drone.shootCooldown = RUCHE_DAMAGE_DISABLE;
         drone.baseX = Math.max(drone.radius + 6, Math.min(state.width - drone.radius - 6, x));
         drone.x = drone.baseX;
@@ -324,12 +331,20 @@ class Ruche extends Boss {
 
     updateQueenAttacks() {
         if (this.introTimer > 0 || this.escaping || this.defeated) return;
-        // Phase 2 fan only. The queen never becomes a fought phase.
+        // The queen's fan and summons run only in phase 2; she is never fought.
         if (this.getPhase() !== 2) return;
         this.fanCooldown--;
         if (this.fanCooldown <= 0) {
             this.fireQueenFan();
             this.fanCooldown = RUCHE_PHASE2_FAN_COOLDOWN;
+        }
+        // A full hive skips this slot without shifting later summons.
+        if (this.phase2Timer > 0 && this.phase2Timer % RUCHE_PHASE2_SPAWN_COOLDOWN === 0
+            && this.canHiveSpawn(1)) {
+            const type = RUCHE_PHASE2_SPAWN_TYPES[Math.floor(Math.random() * RUCHE_PHASE2_SPAWN_TYPES.length)];
+            this.spawnDrone(type, this.x, this.y + 20, true);
+            createParticles(this.x, this.y + 20, RUCHE_ROLE_COLORS.base, 8);
+            sound.playAbility();
         }
     }
 
