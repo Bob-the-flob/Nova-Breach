@@ -9,11 +9,14 @@ import Shockwave from '../fx/Shockwave.js';
 import { addScore, applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
 
 // --- Tuning constants (starting values) ---
-export const RUCHE_MAX_HP = 820;
+// The 6 orbiting cells get x3 HP; the queen keeps her HP. Total pool = cells + queen.
+export const RUCHE_MAX_HP = 1820;
 export const RUCHE_QUEEN_MAX_HP = 320;
-export const RUCHE_CELL_HP = { couvain: 70, aiguillon: 85, miel: 95 };
-export const RUCHE_ORBIT_R = 105;
+export const RUCHE_CELL_HP = { couvain: 210, aiguillon: 255, miel: 285 };
+export const RUCHE_ORBIT_R = 150;
 export const RUCHE_CELL_R = 34;
+// Angular velocity (rad/frame) applied to the exposed queen's bullets so they curve.
+export const RUCHE_QUEEN_CURVE = 0.025;
 export const RUCHE_QUEEN_R = 48;
 export const RUCHE_INTRO_FRAMES = 150;
 export const RUCHE_STINGER_COOLDOWN = 150;
@@ -206,6 +209,10 @@ class Ruche extends Boss {
         drone.baseX = Math.max(drone.radius + 6, Math.min(state.width - drone.radius - 6, x));
         drone.x = drone.baseX;
         drone.y = y;
+        // Ruche-spawned enemies hunt the player like a tracker enemy.
+        drone.homing = true;
+        drone.angle = Math.atan2((state.player ? state.player.y : state.height) - y,
+            (state.player ? state.player.x : state.width / 2) - x);
         if (type === 'healer') {
             drone.healCooldown = RUCHE_DAMAGE_DISABLE;
             drone.rucheHealTimer = RUCHE_HEALER_INTERVAL;
@@ -288,7 +295,9 @@ class Ruche extends Boss {
         if (state.enemyBullets.length >= RUCHE_ENEMY_BULLET_CAP) return;
         for (const offset of [0, Math.PI]) {
             const angle = this.spiralAngle + offset;
-            state.enemyBullets.push(new Bullet(this.x, this.y, angle, RUCHE_ROLE_COLORS.aiguillon, true, true));
+            // Opposite arms curve in opposite directions, forming a pinwheel.
+            const curve = offset === 0 ? RUCHE_QUEEN_CURVE : -RUCHE_QUEEN_CURVE;
+            state.enemyBullets.push(new Bullet(this.x, this.y, angle, RUCHE_ROLE_COLORS.aiguillon, true, true, 1, 0, curve));
         }
         this.spiralAngle += 0.28;
     }
@@ -298,7 +307,9 @@ class Ruche extends Boss {
         if (state.enemyBullets.length >= RUCHE_ENEMY_BULLET_CAP) return;
         const aim = Math.atan2(state.player.y - this.y, state.player.x - this.x);
         for (const offset of [-0.16, 0, 0.16]) {
-            state.enemyBullets.push(new Bullet(this.x, this.y, aim + offset, RUCHE_ROLE_COLORS.aiguillon, true, true));
+            // Side shots bend away from the centre shot so the burst fans out.
+            const curve = offset < 0 ? -RUCHE_QUEEN_CURVE : RUCHE_QUEEN_CURVE;
+            state.enemyBullets.push(new Bullet(this.x, this.y, aim + offset, RUCHE_ROLE_COLORS.aiguillon, true, true, 1, 0, curve));
         }
         sound.playAbility();
     }

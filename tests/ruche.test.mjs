@@ -17,6 +17,7 @@ after(() => mock.restoreAll());
 const { initGame, startWave } = await import('../src/main.js');
 const { state } = await import('../src/state.js');
 const { updateRucheFight } = await import('../src/bosses/Ruche.js');
+const { default: Bullet } = await import('../src/entities/Bullet.js');
 
 function startRuche() {
     initGame();
@@ -29,24 +30,24 @@ function startRuche() {
 
 test('damageCell recomputes the total pool like Ensemble damagePart', () => {
     const boss = startRuche();
-    assert.equal(boss.maxHp, 820);
-    assert.equal(boss.hp, 820);
+    assert.equal(boss.maxHp, 1820);
+    assert.equal(boss.hp, 1820);
     assert.equal(boss.queenHp, 320);
     assert.equal(boss.livingCellCount(), 6);
 
     const couvain = boss.cells.find((cell) => cell.role === 'couvain');
-    assert.equal(couvain.maxHp, 70);
+    assert.equal(couvain.maxHp, 210);
     assert.equal(boss.damageCell(couvain, 20), false);
-    assert.equal(couvain.hp, 50);
-    assert.equal(boss.hp, 800);
+    assert.equal(couvain.hp, 190);
+    assert.equal(boss.hp, 1800);
 
-    assert.equal(boss.damageCell(couvain, 50), true);
+    assert.equal(boss.damageCell(couvain, 190), true);
     assert.equal(couvain.hp, 0);
-    assert.equal(boss.hp, 750);
+    assert.equal(boss.hp, 1610);
 
     // Damaging a dead cell reports no new kill and leaves the pool alone.
     assert.equal(boss.damageCell(couvain, 10), false);
-    assert.equal(boss.hp, 750);
+    assert.equal(boss.hp, 1610);
 });
 
 test('queen is fully invulnerable until every cell is destroyed', () => {
@@ -55,7 +56,7 @@ test('queen is fully invulnerable until every cell is destroyed', () => {
 
     assert.equal(boss.damageQueen(100), false);
     assert.equal(boss.queenHp, 320);
-    assert.equal(boss.hp, 820);
+    assert.equal(boss.hp, 1820);
 
     for (const cell of boss.cells) {
         boss.damageCell(cell, cell.maxHp);
@@ -197,6 +198,8 @@ test('spawned drones use boss-tuned HP and speed, never Wave-60 scaling', () => 
         assert.equal(drone.maxHp, tuning.hp);
         assert.equal(drone.hp, tuning.hp);
         assert.equal(drone.speedY, tuning.speedY);
+        assert.equal(drone.homing, true);
+        assert.ok(Number.isFinite(drone.angle));
         assert.ok(drone.shootCooldown > 10000);
     }
 });
@@ -212,4 +215,55 @@ test('narrow-width layout keeps all six cells on screen', () => {
         assert.ok(pos.x - cellR >= 0, `${cell.id} stays on the left edge`);
         assert.ok(pos.x + cellR <= state.width, `${cell.id} stays on the right edge`);
     }
+});
+
+test('cells orbit further from the queen than before', () => {
+    const boss = startRuche();
+    assert.equal(boss.orbitRadius(), 150);
+});
+
+test('spawned drones steer toward the player like trackers', () => {
+    const boss = startRuche();
+    state.player.x = 700;
+    state.player.y = 200;
+    state.player.slowAura = 0;
+
+    const drone = boss.spawnDrone('splitter', 200, 200, false);
+    drone.angle = Math.PI / 2; // starts pointing straight down, away from the player
+    const distanceBefore = Math.hypot(state.player.x - drone.x, state.player.y - drone.y);
+
+    drone.update();
+    assert.ok(drone.x > 200, 'drone bends toward the player instead of falling straight down');
+
+    for (let i = 0; i < 30; i++) drone.update();
+    const distanceAfter = Math.hypot(state.player.x - drone.x, state.player.y - drone.y);
+    assert.ok(distanceAfter < distanceBefore);
+});
+
+test('exposed queen bullets curve without changing speed', () => {
+    const boss = startRuche();
+    state.enemyBullets = [];
+
+    boss.fireQueenSpiral();
+    assert.equal(state.enemyBullets.length, 2);
+    for (const bullet of state.enemyBullets) assert.notEqual(bullet.curve, 0);
+
+    const bullet = state.enemyBullets[0];
+    const speedBefore = Math.hypot(bullet.vx, bullet.vy);
+    const angleBefore = Math.atan2(bullet.vy, bullet.vx);
+    for (let i = 0; i < 10; i++) bullet.update();
+    const angleAfter = Math.atan2(bullet.vy, bullet.vx);
+    assert.ok(Math.abs(angleAfter - (angleBefore + 10 * bullet.curve)) < 1e-9);
+    assert.ok(Math.abs(Math.hypot(bullet.vx, bullet.vy) - speedBefore) < 1e-9);
+
+    state.enemyBullets = [];
+    boss.fireQueenBurst();
+    assert.equal(state.enemyBullets.length, 3);
+    for (const burstBullet of state.enemyBullets) assert.notEqual(burstBullet.curve, 0);
+
+    // A plain bullet with no curve still flies straight.
+    const straight = new Bullet(0, 0, 0);
+    straight.update();
+    assert.equal(straight.x, straight.speed);
+    assert.equal(straight.y, 0);
 });
