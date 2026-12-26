@@ -24,7 +24,9 @@ const {
     RUCHE_MIEL_COOLDOWN,
     RUCHE_STINGER_COOLDOWN,
     RUCHE_MIEL_SHIELD_DURATION,
-    RUCHE_PHASE2_SPAWN_COOLDOWN
+    RUCHE_PHASE2_SPAWN_COOLDOWN,
+    RUCHE_RAGE_ORBIT_SPEED,
+    RUCHE_RAGE_ORBIT_TRANSITION_FRAMES
 } = await import('../src/bosses/Ruche.js');
 
 function startRuche() {
@@ -44,6 +46,23 @@ function enterPhase2() {
     state.invaders = [];
     state.player = null;
     return boss;
+}
+
+function assertClose(actual, expected, message = '') {
+    assert.ok(Math.abs(actual - expected) < 1e-8, `${message}: expected ${expected}, got ${actual}`);
+}
+
+function assertRageTriangle(boss) {
+    const living = boss.livingCells();
+    assert.equal(living.length, 3);
+    const positions = living.map((cell) => boss.cellPosition(cell));
+    const angles = positions.map((pos) => Math.atan2(pos.y - boss.y, pos.x - boss.x)).sort((a, b) => a - b);
+    for (let i = 0; i < angles.length; i++) {
+        const next = (i + 1) % angles.length;
+        const spacing = (angles[next] - angles[i] + Math.PI * 2) % (Math.PI * 2);
+        assertClose(spacing, Math.PI * 2 / 3, 'cells stay 120 degrees apart');
+        assertClose(Math.hypot(positions[i].x - boss.x, positions[i].y - boss.y), boss.orbitRadius(), 'orbit radius');
+    }
 }
 
 test('damageCell recomputes the total pool like Ensemble damagePart', () => {
@@ -344,6 +363,119 @@ test('narrow-width layout keeps all six cells on screen', () => {
 test('cells orbit further from the queen than before', () => {
     const boss = startRuche();
     assert.equal(boss.orbitRadius(), 150);
+});
+
+test('phase one cells stay in their original positions until three remain', () => {
+    const boss = startRuche();
+    const original = boss.cells.map((cell) => cell.angle);
+    for (let frame = 0; frame < 90; frame++) boss.updateMotion();
+    assert.deepEqual(boss.cells.map((cell) => cell.angle), original);
+
+    boss.damageCell(boss.cells[0], boss.cells[0].maxHp);
+    boss.damageCell(boss.cells[1], boss.cells[1].maxHp);
+    updateRucheFight();
+    assert.equal(boss.phase2Triggered, false);
+    assert.equal(boss.rageOrbitStarted, false);
+    assert.deepEqual(boss.cells.map((cell) => cell.angle), original);
+});
+
+test('rage smoothly forms a front cell and two rear flankers, then continuously spins', () => {
+    const boss = startRuche();
+    const survivors = boss.cells.slice(3);
+    const initialAngles = survivors.map((cell) => cell.angle);
+    for (const cell of boss.cells.slice(0, 3)) boss.damageCell(cell, cell.maxHp);
+    updateRucheFight();
+    state.player = null;
+    assert.equal(boss.rageOrbitStarted, true);
+    assert.deepEqual(survivors.map((cell) => cell.angle), initialAngles, 'no teleport when rage starts');
+
+    for (let frame = 0; frame < RUCHE_RAGE_ORBIT_TRANSITION_FRAMES / 2; frame++) boss.updateMotion();
+    assert.ok(survivors.some((cell, index) => cell.angle !== initialAngles[index]), 'cells move during formation');
+    for (let frame = RUCHE_RAGE_ORBIT_TRANSITION_FRAMES / 2; frame < RUCHE_RAGE_ORBIT_TRANSITION_FRAMES; frame++) boss.updateMotion();
+
+    assertRageTriangle(boss);
+    const front = survivors.find((cell) => cell.id === 'miel-bottom');
+    const frontPos = boss.cellPosition(front);
+    assertClose(frontPos.x, boss.x, 'front cell is centred');
+    assertClose(frontPos.y, boss.y + boss.orbitRadius(), 'front faces down initially');
+    const rear = survivors.filter((cell) => cell !== front).map((cell) => boss.cellPosition(cell));
+    assert.ok(rear.some((pos) => pos.x < boss.x) && rear.some((pos) => pos.x > boss.x), 'one flanker on each side');
+    for (const pos of rear) assertClose(pos.y, boss.y - boss.orbitRadius() / 2, 'both flankers trail behind');
+
+    const settledAngles = survivors.map((cell) => cell.angle);
+    for (let frame = 0; frame < 60; frame++) boss.updateMotion();
+    survivors.forEach((cell, index) => assertClose(cell.angle - settledAngles[index], RUCHE_RAGE_ORBIT_SPEED * 60, 'same clockwise rotation'));
+    assertRageTriangle(boss);
+
+    const thirdOrbitFrames = Math.ceil((Math.PI * 2 / 3) / RUCHE_RAGE_ORBIT_SPEED);
+    for (let frame = 60; frame < thirdOrbitFrames; frame++) boss.updateMotion();
+    assertRageTriangle(boss);
+    const lowest = survivors.reduce((a, b) => boss.cellPosition(a).y > boss.cellPosition(b).y ? a : b);
+    assert.notEqual(lowest, front, 'each cell takes turns leading as the formation spins');
+});
+
+test('any three survivors smoothly enter the same triangular formation', () => {
+    for (let a = 0; a < 4; a++) {
+        for (let b = a + 1; b < 5; b++) {
+            for (let c = b + 1; c < 6; c++) {
+                const boss = startRuche();
+                const keep = new Set([a, b, c]);
+                boss.cells.forEach((cell, index) => {
+                    if (!keep.has(index)) boss.damageCell(cell, cell.maxHp);
+                });
+                const initial = boss.livingCells().map((cell) => cell.angle);
+                updateRucheFight();
+                assert.deepEqual(boss.livingCells().map((cell) => cell.angle), initial);
+                for (let frame = 0; frame < RUCHE_RAGE_ORBIT_TRANSITION_FRAMES; frame++) boss.updateMotion();
+                assertRageTriangle(boss);
+            }
+        }
+    }
+});
+
+test('remaining cells keep their slots and continue spinning after another cell dies', () => {
+    const boss = enterPhase2();
+    for (let frame = 0; frame < RUCHE_RAGE_ORBIT_TRANSITION_FRAMES; frame++) boss.updateMotion();
+    const dead = boss.livingCells()[0];
+    const deadAngle = dead.angle;
+    boss.damageCell(dead, dead.maxHp);
+    updateRucheFight();
+    const remaining = boss.livingCells();
+    const before = remaining.map((cell) => cell.angle);
+    boss.updateMotion();
+    assert.equal(boss.livingCellCount(), 2);
+    assert.equal(dead.angle, deadAngle, 'destroyed cells do not rotate');
+    remaining.forEach((cell, index) => assertClose(cell.angle - before[index], RUCHE_RAGE_ORBIT_SPEED));
+    const difference = remaining[0].angle - remaining[1].angle;
+    assertClose(Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference))), Math.PI * 2 / 3, 'remaining slots stay in place');
+});
+
+test('rage orbit stays on screen at narrow widths', () => {
+    const boss = enterPhase2();
+    state.width = 360;
+    boss.x = state.width / 2;
+    for (let frame = 0; frame < 400; frame++) {
+        boss.updateMotion();
+        for (const cell of boss.livingCells()) {
+            const pos = boss.cellPosition(cell);
+            assert.ok(pos.x - boss.cellRadius() >= 0 && pos.x + boss.cellRadius() <= state.width, `${cell.id} stays within horizontal edges`);
+            assert.ok(pos.y - boss.cellRadius() >= 0 && pos.y + boss.cellRadius() <= state.height, `${cell.id} stays within vertical edges`);
+        }
+    }
+});
+
+test('stinger volleys originate from the moving cell position', () => {
+    const boss = enterPhase2();
+    for (let frame = 0; frame < RUCHE_RAGE_ORBIT_TRANSITION_FRAMES + 20; frame++) boss.updateMotion();
+    const cell = boss.livingCells().find((candidate) => candidate.role === 'aiguillon');
+    state.player = { x: boss.x + 100, y: boss.y + 250 };
+    const pos = boss.cellPosition(cell);
+    boss.fireStingerSpread(cell);
+    assert.equal(state.enemyBullets.length, 3);
+    for (const bullet of state.enemyBullets) {
+        assertClose(bullet.x, pos.x, 'bullet x origin');
+        assertClose(bullet.y, pos.y, 'bullet y origin');
+    }
 });
 
 test('spawned drones steer toward the player like trackers', () => {
