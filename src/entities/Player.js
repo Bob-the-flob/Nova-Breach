@@ -11,6 +11,13 @@ import { CADRAN_SKINS, DESTRIER_SKINS, RANDOM_UPGRADE_POOL, SHIP_SKINS } from '.
 const BASE_SPEEDS = { nova: 10, destrier: 10, cadran: 12 };
 const BASE_FIRE_INTERVALS = { nova: 11, destrier: 16, cadran: 13 };
 
+// Class: Cadran's Sweep special. The clock-hand beam rotates SWEEP_SPIN
+// radians per frame. Its duration is the base 180 frames plus one extra
+// semi-circuit (π radians) of rotation before the sweep finishes.
+const SWEEP_SPIN = 0.06;
+const SWEEP_BASE_FRAMES = 180;
+const SWEEP_EXTRA_SEMI_CIRCUITS = 1;
+
 export default class PlayerShip {
     constructor() {
         this.x = state.width / 2;
@@ -48,7 +55,8 @@ export default class PlayerShip {
         // applyPlayerSweepDamage() in main.js.
         this.cannonAngle = -Math.PI / 2;
         this.sweepTimer = 0;
-        this.sweepDuration = 180;
+        this.sweepDuration = SWEEP_BASE_FRAMES
+            + Math.round(SWEEP_EXTRA_SEMI_CIRCUITS * Math.PI / SWEEP_SPIN);
         this.sweepAngle = -Math.PI / 2;
         this.sweepWidth = 18;
         this.sweepMinLength = 120;
@@ -166,7 +174,7 @@ export default class PlayerShip {
         this.cannonAngle += 0.03;
         if (this.sweepTimer > 0) {
             this.sweepTimer--;
-            this.sweepAngle += 0.06;
+            this.sweepAngle += SWEEP_SPIN;
             this.sweepMaxLength = Math.max(state.width, state.height);
             const sweepProgress = Math.max(0, Math.min(1, 1 - Math.max(0, this.sweepTimer) / this.sweepDuration));
             this.sweepLength = this.sweepMinLength

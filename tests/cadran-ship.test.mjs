@@ -163,7 +163,7 @@ test('sweep grows and spins from the centre, with linear damage falloff', () => 
     player.novaCharge = 100;
 
     triggerNova();
-    assert.equal(player.sweepTimer, 180);
+    assert.equal(player.sweepTimer, player.sweepDuration);
     assert.equal(player.sweepLength, player.sweepMinLength);
     assert.ok(state.shockwaves.length >= 1, 'activation throws a shockwave');
 
@@ -173,14 +173,17 @@ test('sweep grows and spins from the centre, with linear damage falloff', () => 
     assert.ok(Math.abs(startSegment.x2 - player.x) < 1e-9 && startSegment.y2 < player.y);
 
     const startAngle = player.sweepAngle;
-    for (let i = 0; i < 60; i++) {
+    // The sweep now runs its base 180 frames plus one extra semi-circuit
+    // (π radians at 0.06 rad/frame) of rotation before finishing.
+    const sweepFrames = 90;
+    for (let i = 0; i < sweepFrames; i++) {
         player.fireTimer = 0;
         player.update();
     }
-    assert.equal(player.sweepTimer, 120);
+    assert.equal(player.sweepTimer, player.sweepDuration - sweepFrames);
     assert.ok(player.sweepLength > 300 && player.sweepLength < 400,
         `beam grew from ${startSegment.length} to ${player.sweepLength}`);
-    assert.ok(Math.abs(angleDelta(player.sweepAngle, startAngle + 60 * 0.06)) < 1e-9);
+    assert.ok(Math.abs(angleDelta(player.sweepAngle, startAngle + sweepFrames * 0.06)) < 1e-9);
 
     // Park the beam pointing up with a known length, then compare falloff.
     player.sweepAngle = -Math.PI / 2;
