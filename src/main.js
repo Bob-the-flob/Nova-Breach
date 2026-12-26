@@ -10,6 +10,7 @@ import Shockwave from './fx/Shockwave.js';
 import { startBossFight, updateBossFight, drawBoss, startBossVictoryCutscene, updateBossVictoryCutscene } from './bosses/Destrier.js';
 import { startEnsembleFight, updateEnsembleFight, drawEnsembleBoss, startEnsembleVictoryCutscene, updateEnsembleVictoryCutscene } from './bosses/Ensemble.js';
 import { startCadranFight, updateCadranFight, drawCadranBoss, startCadranVictoryCutscene, updateCadranVictoryCutscene } from './bosses/Cadran.js';
+import { startRucheFight, updateRucheFight, drawRucheBoss, startRucheVictoryCutscene, updateRucheVictoryCutscene, handleRucheCellDeath } from './bosses/Ruche.js';
 import { startUpdateChecks, checkForUpdate } from './update.js';
 
 /* ==============================================================
@@ -30,6 +31,7 @@ const TOP_RUNS_KEY = 'neon_invaders_top_runs';
 const BOSS_DEFEATED_KEY = 'neon_invaders_boss_defeated';
 const ENSEMBLE_DEFEATED_KEY = 'neon_invaders_ensemble_defeated';
 const CADRAN_DEFEATED_KEY = 'neon_invaders_cadran_defeated';
+const RUCHE_DEFEATED_KEY = 'neon_invaders_ruche_defeated';
 const UNLOCKED_SHIPS_KEY = 'neon_invaders_unlocked_ships';
 const SELECTED_SHIP_KEY = 'neon_invaders_selected_ship';
 let shipSelectionContext = 'start';
@@ -75,13 +77,16 @@ function updateStartOptions() {
     const postBossButton = document.getElementById('post-boss-start-btn');
     const postEnsembleButton = document.getElementById('post-ensemble-start-btn');
     const postCadranButton = document.getElementById('post-cadran-start-btn');
+    const postRucheButton = document.getElementById('post-ruche-start-btn');
     const bossDefeated = localStorage.getItem(BOSS_DEFEATED_KEY) === 'true';
     const ensembleDefeated = localStorage.getItem(ENSEMBLE_DEFEATED_KEY) === 'true';
     const cadranDefeated = localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true';
+    const rucheDefeated = localStorage.getItem(RUCHE_DEFEATED_KEY) === 'true';
     if (startButton) startButton.textContent = bossDefeated ? 'COMMENCER VAGUE 1' : 'ENGAGER LE COMBAT';
     postBossButton?.classList.toggle('hidden', !bossDefeated);
     postEnsembleButton?.classList.toggle('hidden', !ensembleDefeated);
     postCadranButton?.classList.toggle('hidden', !cadranDefeated);
+    postRucheButton?.classList.toggle('hidden', !rucheDefeated);
     renderTopRuns();
 }
 
@@ -134,8 +139,14 @@ export function markCadranDefeated() {
     updateStartOptions();
 }
 
+export function markRucheDefeated() {
+    localStorage.setItem(RUCHE_DEFEATED_KEY, 'true');
+    updateStartOptions();
+}
+
 function startActiveBossVictoryCutscene() {
-    if (state.boss?.type === 'cadran') startCadranVictoryCutscene();
+    if (state.boss?.type === 'ruche') startRucheVictoryCutscene();
+    else if (state.boss?.type === 'cadran') startCadranVictoryCutscene();
     else if (state.boss?.type === 'ensemble') startEnsembleVictoryCutscene();
     else startBossVictoryCutscene();
 }
@@ -421,6 +432,41 @@ export function triggerNova() {
             createParticles(eb.x, eb.y, '#ff0055', 6);
         }
         state.enemyBullets = [];
+
+        if (state.current === GameState.BOSS_FIGHT && state.boss?.type === 'ruche' && !state.boss.defeated) {
+            const boss = state.boss;
+            for (let i = state.invaders.length - 1; i >= 0; i--) {
+                const inv = state.invaders[i];
+                if (inv.type !== 'mini_drone') continue;
+                createParticles(inv.x, inv.y, inv.color, 18);
+                addScore(inv.points);
+                state.kills++;
+                state.invaders.splice(i, 1);
+            }
+            if (boss.introTimer <= 0) {
+                if (boss.isQueenExposed()) {
+                    const queenMax = boss.queenMaxHp || 320;
+                    const died = boss.damageQueen(queenMax * 0.2);
+                    createParticles(boss.x, boss.y, '#ff00bb', 32);
+                    updateHearts();
+                    updateHud();
+                    if (died || boss.defeated) {
+                        startActiveBossVictoryCutscene();
+                    }
+                } else {
+                    for (const cell of boss.livingCells()) {
+                        if (cell.shieldTimer > 0) continue;
+                        const died = boss.damageCell(cell, cell.maxHp * 0.12);
+                        const pos = boss.cellPosition(cell);
+                        createParticles(pos.x, pos.y, '#ff00bb', 10);
+                        if (died) handleRucheCellDeath(boss, cell);
+                    }
+                    updateHearts();
+                    updateHud();
+                }
+            }
+            return;
+        }
         
         if (state.current === GameState.BOSS_FIGHT && state.boss && !state.boss.defeated) {
             const burstDamage = state.boss.maxHp / 5;
@@ -566,6 +612,40 @@ export function applyPlayerSweepDamage() {
             }
             return false;
         }
+        if (boss.type === 'ruche') {
+            if (boss.introTimer > 0) return false;
+            let hitCell = false;
+            const cellR = typeof boss.cellRadius === 'function' ? boss.cellRadius() : 34;
+            for (const cell of boss.livingCells()) {
+                if (cell.shieldTimer > 0) continue;
+                const pos = boss.cellPosition(cell);
+                if (!pointNearSegment(pos.x, pos.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + cellR)) continue;
+                const died = boss.damageCell(cell, sweepDamageAt(Math.hypot(pos.x - player.x, pos.y - player.y)));
+                createParticles(pos.x, pos.y, '#ffb300', 4);
+                hitCell = true;
+                if (died) handleRucheCellDeath(boss, cell);
+            }
+            if (boss.isQueenExposed()) {
+                const queenR = typeof boss.queenRadius === 'function' ? boss.queenRadius() : 48;
+                if (pointNearSegment(boss.x, boss.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + queenR)) {
+                    const died = boss.damageQueen(sweepDamageAt(Math.hypot(boss.x - player.x, boss.y - player.y)));
+                    if (player.sweepTimer % 12 === 0) createParticles(boss.x, boss.y, '#00ff66', 3);
+                    hitCell = true;
+                    if (died || boss.defeated) {
+                        updateHearts();
+                        updateHud();
+                        startRucheVictoryCutscene();
+                        return true;
+                    }
+                }
+            }
+            if (hitCell) {
+                updateHearts();
+                updateHud();
+                return boss.defeated;
+            }
+            return false;
+        }
         // Generic boss (Le noble Destrier): strike through its central body.
         if (pointNearSegment(boss.x, boss.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + 64)) {
             boss.takeDamage(sweepDamageAt(Math.hypot(boss.x - player.x, boss.y - player.y)));
@@ -640,6 +720,47 @@ export function applyPlayerLaserDamage() {
         }
         return false;
     }
+    if (state.current === GameState.BOSS_FIGHT && boss?.type === 'ruche' && !boss.defeated) {
+        if (boss.introTimer > 0) return false;
+        const cellR = typeof boss.cellRadius === 'function' ? boss.cellRadius() : 34;
+        let lowest = null;
+        let lowestY = -Infinity;
+        for (const cell of boss.livingCells()) {
+            const pos = boss.cellPosition(cell);
+            if (pos.y > player.y) continue;
+            if (Math.abs(pos.x - player.x) > cellR + beamWidth / 2) continue;
+            if (pos.y > lowestY) {
+                lowestY = pos.y;
+                lowest = { cell, pos };
+            }
+        }
+        if (lowest) {
+            if (lowest.cell.shieldTimer > 0) {
+                if (player.laserTimer % 12 === 0) createParticles(player.x, lowest.pos.y, '#00f0ff', 3);
+                return false;
+            }
+            const died = boss.damageCell(lowest.cell, 0.45 * player.damageLevel);
+            if (player.laserTimer % 12 === 0) createParticles(player.x, lowest.pos.y, '#ffb300', 3);
+            updateHearts();
+            updateHud();
+            if (died) handleRucheCellDeath(boss, lowest.cell);
+            return boss.defeated;
+        }
+        if (boss.isQueenExposed()) {
+            const queenR = typeof boss.queenRadius === 'function' ? boss.queenRadius() : 48;
+            if (boss.y < player.y && Math.abs(boss.x - player.x) <= queenR + beamWidth / 2) {
+                const died = boss.damageQueen(0.45 * player.damageLevel);
+                if (player.laserTimer % 12 === 0) createParticles(player.x, boss.y, '#00ff66', 3);
+                updateHearts();
+                updateHud();
+                if (died || boss.defeated) {
+                    startRucheVictoryCutscene();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     if (state.current === GameState.BOSS_FIGHT && boss && !boss.defeated
         && Math.abs(boss.x - player.x) < 60) {
         const intercepted = (boss.shields || []).some(shield =>
@@ -678,6 +799,7 @@ const bossHealthTrackEl = document.querySelector('.boss-health-track');
 const ensembleHealthEl = document.getElementById('ensemble-health');
 const ensembleVioletFillEl = document.getElementById('ensemble-violet-fill');
 const ensembleRoseFillEl = document.getElementById('ensemble-rose-fill');
+const rucheHealthEl = document.getElementById('ruche-health');
 
 export function updateHud() {
     if (hudScore) hudScore.textContent = state.score.toLocaleString();
@@ -687,7 +809,9 @@ export function updateHud() {
         hudWave.textContent = state.bossActive
             ? (state.boss?.type === 'ensemble'
                 ? 'ENSEMBLE'
-                : state.boss?.type === 'cadran' ? 'CADRAN' : 'Le noble Destrier')
+                : state.boss?.type === 'cadran'
+                    ? 'CADRAN'
+                    : state.boss?.type === 'ruche' ? 'LA RUCHE' : 'Le noble Destrier')
             : state.wave;
     }
     if (hudStatus) {
@@ -713,8 +837,10 @@ export function updateHud() {
         if (state.bossActive && state.boss && !state.boss.defeated) {
             bossHealthEl.classList.remove('hidden');
             const isEnsemble = state.boss.type === 'ensemble';
+            const isRuche = state.boss.type === 'ruche';
             bossHealthTrackEl?.classList.toggle('hidden', isEnsemble);
             ensembleHealthEl?.classList.toggle('hidden', !isEnsemble);
+            rucheHealthEl?.classList.toggle('hidden', !isRuche);
             if (isEnsemble) {
                 const [violet, rose] = state.boss.parts;
                 if (bossHealthTextEl) {
@@ -724,6 +850,19 @@ export function updateHud() {
                 }
                 if (ensembleVioletFillEl) ensembleVioletFillEl.style.width = `${(violet.hp / violet.maxHp) * 100}%`;
                 if (ensembleRoseFillEl) ensembleRoseFillEl.style.width = `${(rose.hp / rose.maxHp) * 100}%`;
+            } else if (isRuche) {
+                if (bossHealthTextEl) bossHealthTextEl.textContent = 'LA RUCHE';
+                const pct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.maxHp) * 100));
+                bossHealthFillEl.style.width = `${pct}%`;
+                const fills = rucheHealthEl?.querySelectorAll('.ruche-health-fill');
+                if (fills && state.boss.cells) {
+                    state.boss.cells.forEach((cell, index) => {
+                        const fill = fills[index];
+                        if (!fill) return;
+                        fill.style.width = `${Math.max(0, Math.min(100, (cell.hp / cell.maxHp) * 100))}%`;
+                        fill.parentElement?.classList.toggle('dead', cell.hp <= 0);
+                    });
+                }
             } else {
                 if (bossHealthTextEl) {
                     bossHealthTextEl.textContent = state.boss.type === 'cadran'
@@ -737,6 +876,7 @@ export function updateHud() {
             bossHealthEl.classList.add('hidden');
             bossHealthTrackEl?.classList.remove('hidden');
             ensembleHealthEl?.classList.add('hidden');
+            rucheHealthEl?.classList.add('hidden');
         }
     }
 }
@@ -873,7 +1013,7 @@ function continueStartupPreparation() {
 
     const checkpoint = startupCheckpoints.shift();
     state.wave = checkpoint;
-    startupBossRewardActive = checkpoint === 15 || checkpoint === 30 || checkpoint === 45;
+    startupBossRewardActive = checkpoint === 15 || checkpoint === 30 || checkpoint === 45 || checkpoint === 60;
     state.invaders = [];
     state.enemyBullets = [];
     state.bullets = [];
@@ -902,6 +1042,9 @@ export function showVictoryScreen() {
     if (state.victoryBossType === 'cadran') {
         markCadranDefeated();
     }
+    if (state.victoryBossType === 'ruche') {
+        markRucheDefeated();
+    }
     const el = document.getElementById('victory-screen');
     const timeEl = document.getElementById('victory-time');
     const subtitleEl = document.getElementById('victory-subtitle');
@@ -914,7 +1057,9 @@ export function showVictoryScreen() {
             ? 'Ensemble est vaincu !'
             : state.victoryBossType === 'cadran'
                 ? 'Cadran est arrêté !'
-                : 'Le noble Destrier est vaincu !';
+                : state.victoryBossType === 'ruche'
+                    ? 'La Ruche est démantelée !'
+                    : 'Le noble Destrier est vaincu !';
     }
     if (el) el.classList.remove('hidden');
     if (timeEl) timeEl.textContent = formatTime(state.totalPlaySeconds);
@@ -1023,12 +1168,14 @@ export function openStyleReward() {
             banner.classList.add('active');
         }
         state.current = GameState.PLAYING;
-        if (state.victoryBossType === 'ensemble' || state.victoryBossType === 'cadran') {
+        if (state.victoryBossType === 'ensemble' || state.victoryBossType === 'cadran' || state.victoryBossType === 'ruche') {
             state.bossActive = false;
             state.boss = null;
             state.finalVictory = false;
             state.waveSpawning = false;
-            startWave(state.victoryBossType === 'cadran' ? SCREEN_LIMIT_BREAK_WAVE : 31);
+            startWave(state.victoryBossType === 'cadran'
+                ? SCREEN_LIMIT_BREAK_WAVE
+                : state.victoryBossType === 'ruche' ? 61 : 31);
         } else {
             startWave(16);
         }
@@ -1168,6 +1315,10 @@ export function startWave(waveNum) {
         startCadranFight();
         return;
     }
+    if (waveNum === 60) {
+        startRucheFight();
+        return;
+    }
 
     const cols = Math.min(7, Math.max(4, Math.floor(state.width / 80)));
     const rows = Math.min(5, 2 + Math.floor((state.wave - 1) / 3));
@@ -1240,6 +1391,7 @@ function update() {
     if (state.current === GameState.BOSS_FIGHT) {
         if (state.boss?.type === 'ensemble') updateEnsembleFight();
         else if (state.boss?.type === 'cadran') updateCadranFight();
+        else if (state.boss?.type === 'ruche') updateRucheFight();
         else updateBossFight();
         return;
     }
@@ -1249,7 +1401,9 @@ function update() {
             ? updateEnsembleVictoryCutscene()
             : state.boss?.type === 'cadran'
                 ? updateCadranVictoryCutscene()
-                : updateBossVictoryCutscene();
+                : state.boss?.type === 'ruche'
+                    ? updateRucheVictoryCutscene()
+                    : updateBossVictoryCutscene();
         if (finished) {
             state.boss = null;
             state.bossActive = false;
@@ -1560,6 +1714,7 @@ function draw() {
     if (state.bossActive) {
         if (state.boss?.type === 'ensemble') drawEnsembleBoss();
         else if (state.boss?.type === 'cadran') drawCadranBoss();
+        else if (state.boss?.type === 'ruche') drawRucheBoss();
         else drawBoss();
     }
     
@@ -1698,6 +1853,9 @@ function bindGameEvents() {
     });
     document.getElementById('post-cadran-start-btn')?.addEventListener('click', () => {
         if (localStorage.getItem(CADRAN_DEFEATED_KEY) === 'true') openShipSelection('start', SCREEN_LIMIT_BREAK_WAVE);
+    });
+    document.getElementById('post-ruche-start-btn')?.addEventListener('click', () => {
+        if (localStorage.getItem(RUCHE_DEFEATED_KEY) === 'true') openShipSelection('start', 61);
     });
     document.getElementById('change-ship-btn')?.addEventListener('click', () => openShipSelection('upgrade'));
     document.getElementById('ship-selection-cancel-btn')?.addEventListener('click', () => {

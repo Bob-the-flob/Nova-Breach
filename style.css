@@ -682,6 +682,63 @@ body.joystick-enabled #mobile-joystick {
     background: linear-gradient(90deg, #ff0055, #ff70b8);
     box-shadow: 0 0 12px #ff007f;
 }
+.ruche-health {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    margin-top: 5px;
+}
+.ruche-health.hidden {
+    display: none;
+}
+.ruche-health-part {
+    min-width: 0;
+}
+.ruche-health-label {
+    margin-bottom: 2px;
+    color: #ffe9c4;
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    text-align: left;
+    white-space: nowrap;
+}
+.ruche-health-track {
+    height: 7px;
+    overflow: hidden;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: rgba(15, 5, 20, 0.9);
+}
+.ruche-health-track.dead {
+    opacity: 0.35;
+}
+.couvain-track {
+    color: #76ff03;
+}
+.aiguillon-track {
+    color: #ff00aa;
+}
+.miel-track {
+    color: #ffff33;
+}
+.ruche-health-fill {
+    width: 100%;
+    height: 100%;
+    transition: width 0.12s linear;
+}
+.couvain-track .ruche-health-fill {
+    background: linear-gradient(90deg, #3d8b00, #76ff03);
+    box-shadow: 0 0 10px #76ff03;
+}
+.aiguillon-track .ruche-health-fill {
+    background: linear-gradient(90deg, #ff0055, #ff00aa);
+    box-shadow: 0 0 10px #ff00aa;
+}
+.miel-track .ruche-health-fill {
+    background: linear-gradient(90deg, #ffea00, #ffff33);
+    box-shadow: 0 0 10px #ffff33;
+}
 .victory-title {
     color: #ffea00;
     text-shadow: 0 0 20px #ffea00, 2px 2px 0 #ff0055;
