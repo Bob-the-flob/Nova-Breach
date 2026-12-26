@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js and version.json on
        every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.3.2">
-  <link rel="stylesheet" href="style.css?v=1.3.2">
+  <meta name="game-version" content="1.4.0">
+  <link rel="stylesheet" href="style.css?v=1.4.0">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -126,26 +126,44 @@
         <p class="subtitle">DÉFENSE SPATIALE CYBER</p>
         <div class="menu-actions">
           <button class="btn-play" id="start-btn">ENGAGER LE COMBAT</button>
-          <button class="btn-secondary hidden" id="post-boss-start-btn" type="button">COMMENCER APRÈS LE NOBLE DESTRIER</button>
-          <button class="btn-secondary hidden" id="post-ensemble-start-btn" type="button">COMMENCER APRÈS ENSEMBLE</button>
-          <button class="btn-secondary hidden" id="post-cadran-start-btn" type="button">COMMENCER APRÈS CADRAN</button>
-          <button class="btn-secondary hidden" id="post-ruche-start-btn" type="button">COMMENCER APRÈS LA RUCHE</button>
+          <div id="checkpoint-grid" class="checkpoint-grid hidden" aria-label="Points de départ débloqués">
+            <button class="checkpoint-card hidden" id="post-boss-start-btn" type="button">
+              <span class="checkpoint-wave">VAGUE 16</span>
+              <span class="checkpoint-label">Après le noble Destrier</span>
+            </button>
+            <button class="checkpoint-card hidden" id="post-ensemble-start-btn" type="button">
+              <span class="checkpoint-wave">VAGUE 31</span>
+              <span class="checkpoint-label">Après Ensemble</span>
+            </button>
+            <button class="checkpoint-card hidden" id="post-cadran-start-btn" type="button">
+              <span class="checkpoint-wave">VAGUE 46</span>
+              <span class="checkpoint-label">Après Cadran — périmètre brisé</span>
+            </button>
+            <button class="checkpoint-card hidden" id="post-ruche-start-btn" type="button">
+              <span class="checkpoint-wave">VAGUE 61</span>
+              <span class="checkpoint-label">Après La Ruche</span>
+            </button>
+          </div>
           <button class="btn-secondary" id="open-settings-btn">PARAMÈTRES</button>
         </div>
         <section id="top-runs" class="top-runs hidden" aria-label="Meilleurs runs">
           <h2 class="stat-label">MEILLEURS RUNS</h2>
           <ol id="top-runs-list"></ol>
         </section>
-        <div class="instructions">
-          <p>Déplacement : <span>Glisser ou joystick (paramètres), Clavier / Souris</span></p>
-          <p>Tir : <span>Automatique et continu vers le haut</span></p>
-          <p>Pause : <span>Touche P, Échap ou le bouton PAUSE</span></p>
-          <p>Level Up : <span>Choix d'améliorations et de styles toutes les 5 vagues !</span></p>
-          <p>Vitesse : <span>Choisie avant chaque partie, après la classe</span></p>
-          <p>Contre-attaque : <span>Détruisez les tirs ennemis avec vos balles !</span></p>
-          <p>Classe Cadran : <span>Double aiguille avant/arrière, canon rotatif en mode 3X et Balayage tournant</span></p>
-          <p>Périmètre : <span>Les ennemis restent confinés dans la zone de combat !</span></p>
-        </div>
+        <details id="how-to-play" class="how-to-play">
+          <summary>COMMENT JOUER</summary>
+          <div class="instructions">
+            <p>Déplacement : <span>Glisser ou joystick (paramètres), Clavier / Souris</span></p>
+            <p>Tir : <span>Automatique et continu vers le haut</span></p>
+            <p>Pause : <span>Touche P, Échap ou le bouton PAUSE</span></p>
+            <p>Level Up : <span>Choix d'améliorations et de styles toutes les 5 vagues ! (touches 1–4)</span></p>
+            <p>Vitesse : <span>Choisie avant chaque partie, après la classe</span></p>
+            <p>Contre-attaque : <span>Détruisez les tirs ennemis avec vos balles !</span></p>
+            <p>Classe Cadran : <span>Double aiguille avant/arrière, canon rotatif en mode 3X et Balayage tournant</span></p>
+            <p>Périmètre : <span>Les ennemis restent confinés dans la zone de combat !</span></p>
+          </div>
+        </details>
+        <p id="menu-version" class="menu-footer">Version 1.4.0</p>
       </div>
     </div>
 
@@ -154,18 +172,32 @@
         <h1 class="title-neon">PARAMÈTRES</h1>
         <p class="subtitle">CONFIGURATION DES SYSTÈMES</p>
         <div class="settings-form">
-          <div class="setting-item">
+          <h2 class="settings-section-title setting-item--wide">Audio</h2>
+          <div class="setting-item setting-item--wide">
             <label for="setting-volume" class="stat-label">Volume Principal (<span id="volume-val">100%</span>)</label>
             <input type="range" id="setting-volume" min="0" max="1" step="0.05" value="1">
           </div>
+
+          <h2 class="settings-section-title setting-item--wide">Contrôles tactiles</h2>
           <div class="setting-item">
             <label class="stat-label">Contrôle tactile</label>
-            <div class="radio-group">
+            <div class="radio-group" role="radiogroup" aria-label="Contrôle tactile">
               <label class="radio-label">
                 <input type="radio" name="touch-control" value="drag" id="control-drag" checked> Glisser
               </label>
               <label class="radio-label">
                 <input type="radio" name="touch-control" value="joystick" id="control-joystick"> Joystick
+              </label>
+            </div>
+          </div>
+          <div class="setting-item">
+            <label class="stat-label">Position du Bouton Nova</label>
+            <div class="radio-group" role="radiogroup" aria-label="Position du bouton Nova">
+              <label class="radio-label">
+                <input type="radio" name="nova-pos" value="left" id="nova-pos-left"> Gauche
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="nova-pos" value="right" id="nova-pos-right" checked> Droite
               </label>
             </div>
           </div>
@@ -179,16 +211,21 @@
             <input type="range" id="joystick-position" min="0" max="100" step="1" value="0">
             <span class="setting-hint">Déplacez le joystick de gauche à droite.</span>
           </div>
-          <div class="setting-item">
-            <label class="stat-label">Position du Bouton Nova</label>
-            <div class="radio-group">
-              <label class="radio-label">
-                <input type="radio" name="nova-pos" value="left" id="nova-pos-left"> Gauche
-              </label>
-              <label class="radio-label">
-                <input type="radio" name="nova-pos" value="right" id="nova-pos-right" checked> Droite
-              </label>
+          <div class="setting-item setting-item--wide settings-preview-item">
+            <div class="settings-preview" aria-hidden="true">
+              <div class="settings-preview-stage">
+                <div id="settings-preview-joystick" class="preview-joystick"><span></span></div>
+                <div id="settings-preview-drag" class="preview-drag">Glisser</div>
+                <div id="settings-preview-nova" class="preview-nova">NOVA</div>
+              </div>
+              <p class="setting-hint">Aperçu en direct des commandes tactiles.</p>
             </div>
+          </div>
+
+          <h2 class="settings-section-title setting-item--wide">Avancé</h2>
+          <div class="setting-item">
+            <button class="btn-secondary" id="reset-settings-btn" type="button">RÉINITIALISER PAR DÉFAUT</button>
+            <span class="setting-hint">Volume, contrôles tactiles et positions uniquement — vos déblocages et records sont conservés.</span>
           </div>
           <div class="setting-item">
             <button class="btn-secondary" id="developer-mode-btn" type="button">MODE DÉVELOPPEUR</button>
@@ -224,10 +261,19 @@
       <div class="modal-box">
         <h1 class="title-neon">PAUSE</h1>
         <p class="subtitle">SYSTÈMES EN ATTENTE</p>
-        <div class="pause-actions">
-          <button class="btn-secondary" id="pause-settings-btn">PARAMÈTRES</button>
+        <p id="pause-run-summary" class="pause-run-summary" aria-live="polite"></p>
+        <div id="pause-actions" class="pause-actions">
           <button class="btn-play" id="resume-btn">REPRENDRE</button>
-          <button class="btn-secondary" id="quit-menu-btn">RETOUR AU MENU PRINCIPAL</button>
+          <button class="btn-secondary" id="pause-settings-btn">PARAMÈTRES</button>
+          <button class="btn-secondary" id="pause-restart-btn" type="button">RELANCER LA PARTIE</button>
+          <button class="btn-secondary btn-danger-outline" id="quit-menu-btn">RETOUR AU MENU PRINCIPAL</button>
+        </div>
+        <div id="pause-quit-confirm" class="pause-quit-confirm hidden" role="alertdialog" aria-labelledby="pause-quit-confirm-text">
+          <p id="pause-quit-confirm-text">Quitter la partie en cours&nbsp;? La progression de ce run sera perdue.</p>
+          <div class="confirm-actions">
+            <button class="btn-secondary" id="pause-quit-cancel-btn" type="button">ANNULER</button>
+            <button class="btn-play btn-danger" id="pause-quit-confirm-btn" type="button">QUITTER</button>
+          </div>
         </div>
       </div>
     </div>
@@ -236,33 +282,47 @@
       <div class="modal-box">
         <h1 class="title-neon" style="color: #ffea00; text-shadow: 0 0 20px #ffea00;">AMÉLIORATION CYBER</h1>
         <p class="subtitle" id="levelup-subtitle">CHOISISSEZ UN MODULE DE COMBAT</p>
+        <p class="levelup-hint">Choisissez avec la souris, le tactile ou les touches 1–4.</p>
         <div class="upgrades-container" id="upgrades-container"></div>
         <button id="change-ship-btn" class="btn-secondary hidden" type="button">CHANGER DE VAISSEAU</button>
       </div>
     </div>
 
-    <div id="ship-selection-screen" class="overlay-screen hidden ship-selection-screen">
+    <div id="pregame-screen" class="overlay-screen hidden pregame-screen">
       <div class="modal-box">
-        <h1 class="title-neon">SÉLECTIONNEZ VOTRE VAISSEAU</h1>
-        <p class="subtitle">CHOISISSEZ VOTRE CLASSE</p>
-        <div id="ship-selection-options" class="ship-selection-options"></div>
-        <button id="ship-selection-cancel-btn" class="btn-secondary" type="button">ANNULER</button>
-      </div>
-    </div>
+        <h1 class="title-neon" id="pregame-title">PRÉPARATION</h1>
+        <p class="subtitle" id="pregame-subtitle">CLASSE PUIS VITESSE</p>
+        <ol id="pregame-steps" class="pregame-steps" aria-label="Étapes de préparation">
+          <li id="pregame-step-ship-pill" class="pregame-step active" aria-current="step">1 · Classe</li>
+          <li id="pregame-step-speed-pill" class="pregame-step">2 · Vitesse</li>
+        </ol>
 
-    <div id="speed-selection-screen" class="overlay-screen hidden speed-selection-screen">
-      <div class="modal-box">
-        <h1 class="title-neon">VITESSE DU JEU</h1>
-        <p class="subtitle">CHOISISSEZ LA VITESSE DE SIMULATION</p>
-        <div class="setting-item">
-          <label for="speed-selection-slider" class="stat-label">Vitesse (<span id="speed-selection-val">1x</span>)</label>
-          <input type="range" id="speed-selection-slider" min="0.25" max="4" step="0.25" value="1">
-          <span class="setting-hint">0.25x à 4x — le score est multiplié par la vitesse.</span>
-        </div>
-        <div class="menu-actions">
-          <button class="btn-play" id="speed-launch-btn" type="button">LANCER LA MISSION</button>
-          <button class="btn-secondary" id="speed-back-btn" type="button">RETOUR</button>
-        </div>
+        <section id="pregame-ship-panel" aria-label="Choix de la classe">
+          <div id="ship-selection-options" class="ship-selection-options" role="group" aria-label="Choisir un vaisseau"></div>
+          <div class="menu-actions">
+            <button class="btn-play" id="pregame-continue-btn" type="button">CONTINUER : VITESSE →</button>
+            <button class="btn-secondary" id="pregame-cancel-btn" type="button">ANNULER</button>
+          </div>
+        </section>
+
+        <section id="pregame-speed-panel" class="hidden" aria-label="Choix de la vitesse">
+          <div class="setting-item speed-setting">
+            <label for="speed-selection-slider" class="stat-label">Vitesse (<span id="speed-selection-val">1x</span>)</label>
+            <input type="range" id="speed-selection-slider" min="0.25" max="4" step="0.25" value="1">
+            <div class="speed-presets" role="group" aria-label="Vitesses prédéfinies">
+              <button type="button" class="speed-preset" data-speed="0.5">0.5x</button>
+              <button type="button" class="speed-preset" data-speed="1">1x</button>
+              <button type="button" class="speed-preset" data-speed="2">2x</button>
+              <button type="button" class="speed-preset" data-speed="4">4x</button>
+            </div>
+            <span class="setting-hint">0.25x à 4x — le score est multiplié par la vitesse.</span>
+          </div>
+          <p id="pregame-summary" class="pregame-summary" aria-live="polite"></p>
+          <div class="menu-actions">
+            <button class="btn-play" id="speed-launch-btn" type="button">LANCER LA MISSION</button>
+            <button class="btn-secondary" id="speed-back-btn" type="button">RETOUR À LA CLASSE</button>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -270,6 +330,7 @@
       <div class="modal-box">
         <h1 class="title-neon" style="color: #ff0055; text-shadow: 0 0 20px #ff0055;">DÉFAITE</h1>
         <p class="subtitle">LA BASE A ÉTÉ ENVAHIE</p>
+        <p id="go-record-badge" class="record-badge hidden">🏆 NOUVEAU RECORD !</p>
         <div class="stats-grid">
           <div>
             <div class="stat-label">Score</div>
@@ -292,7 +353,10 @@
             <div class="stat-value" id="go-speed" style="color:#00f0ff;">1x</div>
           </div>
         </div>
-        <button class="btn-play" id="restart-btn">RECOMMENCER</button>
+        <div class="menu-actions">
+          <button class="btn-play" id="restart-btn">RECOMMENCER</button>
+          <button class="btn-secondary" id="go-menu-btn" type="button">RETOUR AU MENU PRINCIPAL</button>
+        </div>
       </div>
     </div>
 
@@ -304,6 +368,7 @@
           <div class="stat-label">Temps total depuis la vague 1</div>
           <div id="victory-time" class="stat-value">00:00</div>
         </div>
+        <p id="victory-unlock" class="victory-unlock" aria-live="polite"></p>
         <button id="victory-continue-btn" class="btn-play">CONTINUER</button>
       </div>
     </div>
