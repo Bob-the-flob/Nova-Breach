@@ -240,6 +240,16 @@ export default class PlayerShip {
         }
     }
     
+    // End-of-wave recovery: the player regains one hull point when a wave
+    // ends (applied via startWave for the next wave), but never past their
+    // current maximum health.
+    healOneAtWaveEnd() {
+        if (this.health < this.maxHealth) {
+            this.health = Math.min(this.maxHealth, this.health + 1);
+            updateHearts();
+        }
+    }
+
     takeDamage() {
         if (this.invulnerableTimer > 0) return false;
         if (this.shieldTimer > 0) {

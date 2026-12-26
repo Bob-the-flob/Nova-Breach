@@ -1269,6 +1269,13 @@ export function startWave(waveNum) {
     state.waveSpawning = true;
     state.warnings = [];
     state.trackerQueue = [];
+
+    // End-of-wave recovery: each wave completed restores one hull point
+    // (capped at the player's maximum health). The first wave has no
+    // preceding wave to recover from, so skip it.
+    if (waveNum > 1 && state.player && state.player.healOneAtWaveEnd) {
+        state.player.healOneAtWaveEnd();
+    }
     const banner = document.getElementById('wave-banner');
     if (banner) {
         banner.textContent = `VAGUE ${state.wave}`;
