@@ -15,9 +15,15 @@ mock.method(globalThis, 'setInterval', () => {});
 after(() => mock.restoreAll());
 
 const { initGame, startWave } = await import('../src/main.js');
-const { state } = await import('../src/state.js');
-const { updateRucheFight } = await import('../src/bosses/Ruche.js');
-const { default: Bullet } = await import('../src/entities/Bullet.js');
+const { state, GameState } = await import('../src/state.js');
+const {
+    updateRucheFight,
+    updateRucheVictoryCutscene,
+    RUCHE_HATCH_COOLDOWN,
+    RUCHE_MIEL_COOLDOWN,
+    RUCHE_STINGER_COOLDOWN,
+    RUCHE_MIEL_SHIELD_DURATION
+} = await import('../src/bosses/Ruche.js');
 
 function startRuche() {
     initGame();
@@ -30,8 +36,8 @@ function startRuche() {
 
 test('damageCell recomputes the total pool like Ensemble damagePart', () => {
     const boss = startRuche();
-    assert.equal(boss.maxHp, 1820);
-    assert.equal(boss.hp, 1820);
+    assert.equal(boss.maxHp, 1500);
+    assert.equal(boss.hp, 1500);
     assert.equal(boss.queenHp, 320);
     assert.equal(boss.livingCellCount(), 6);
 
@@ -39,40 +45,34 @@ test('damageCell recomputes the total pool like Ensemble damagePart', () => {
     assert.equal(couvain.maxHp, 210);
     assert.equal(boss.damageCell(couvain, 20), false);
     assert.equal(couvain.hp, 190);
-    assert.equal(boss.hp, 1800);
+    assert.equal(boss.hp, 1480);
 
     assert.equal(boss.damageCell(couvain, 190), true);
     assert.equal(couvain.hp, 0);
-    assert.equal(boss.hp, 1610);
+    assert.equal(boss.hp, 1290);
 
     // Damaging a dead cell reports no new kill and leaves the pool alone.
     assert.equal(boss.damageCell(couvain, 10), false);
-    assert.equal(boss.hp, 1610);
+    assert.equal(boss.hp, 1290);
 });
 
-test('queen is fully invulnerable until every cell is destroyed', () => {
+test('queen is never a damage target, even after every cell is destroyed', () => {
     const boss = startRuche();
     assert.equal(boss.isQueenExposed(), false);
 
     assert.equal(boss.damageQueen(100), false);
     assert.equal(boss.queenHp, 320);
-    assert.equal(boss.hp, 1820);
+    assert.equal(boss.hp, 1500);
 
     for (const cell of boss.cells) {
         boss.damageCell(cell, cell.maxHp);
     }
     assert.equal(boss.livingCellCount(), 0);
-    assert.equal(boss.isQueenExposed(), true);
-    assert.equal(boss.hp, 320);
-
-    assert.equal(boss.damageQueen(100), false);
-    assert.equal(boss.queenHp, 220);
-    assert.equal(boss.hp, 220);
-
-    assert.equal(boss.damageQueen(220), true);
-    assert.equal(boss.queenHp, 0);
+    assert.equal(boss.isQueenExposed(), false);
     assert.equal(boss.hp, 0);
-    assert.equal(boss.defeated, true);
+    assert.equal(boss.damageQueen(999), false);
+    assert.equal(boss.queenHp, 320);
+    assert.equal(boss.defeated, false);
 });
 
 test('phase 2 triggers at 3 living cells with a scripted brood wave', () => {
@@ -84,15 +84,13 @@ test('phase 2 triggers at 3 living cells with a scripted brood wave', () => {
     }
     assert.equal(boss.livingCellCount(), 3);
 
-    const budgetBefore = boss.broodRemaining;
     updateRucheFight();
 
     assert.equal(boss.phase2Triggered, true);
     assert.equal(boss.getPhase(), 2);
     assert.deepEqual(state.enemyBullets, []);
-    // Scripted wave: 1 splitter + 1 healer + 3 bourdons, budget permitting.
+    // Scripted wave: 1 splitter + 1 healer + 3 bourdons. No lifetime brood cap.
     assert.equal(state.invaders.length, 5);
-    assert.equal(boss.broodRemaining, budgetBefore - 5);
     assert.equal(state.invaders.filter((inv) => inv.type === 'healer').length, 1);
     assert.equal(state.invaders.filter((inv) => inv.type === 'splitter').length, 1);
     assert.equal(state.invaders.filter((inv) => inv.type === 'mini_drone').length, 3);
@@ -105,7 +103,7 @@ test('phase 2 triggers at 3 living cells with a scripted brood wave', () => {
     }
 });
 
-test('phase 3 exposes the queen at 0 cells and turns survivors kamikaze', () => {
+test('last cell makes the queen escape instead of opening a queen fight', () => {
     const boss = startRuche();
     for (let i = 0; i < 3; i++) {
         boss.damageCell(boss.cells[i], boss.cells[i].maxHp);
@@ -119,35 +117,50 @@ test('phase 3 exposes the queen at 0 cells and turns survivors kamikaze', () => 
     }
     assert.equal(boss.livingCellCount(), 0);
     updateRucheFight();
+    const yAtEscape = boss.y;
 
+    assert.equal(state.current, GameState.BOSS_CUTSCENE);
     assert.equal(boss.phase3Triggered, true);
-    assert.equal(boss.getPhase(), 3);
-    assert.equal(boss.isQueenExposed(), true);
+    assert.equal(boss.escaping, true);
+    assert.equal(boss.escaped, false);
+    assert.equal(boss.isQueenExposed(), false);
+    assert.equal(boss.queenHp, 320);
+    assert.equal(boss.defeated, true);
     assert.deepEqual(state.enemyBullets, []);
-    state.invaders.forEach((inv, index) => {
-        assert.ok(Math.abs(inv.speedY - speedBefore[index] * 1.6) < 1e-9);
-    });
     assert.equal(boss.canHiveSpawn(1), false);
+    // Survivors are not turned kamikaze — the fight is already over.
+    state.invaders.forEach((inv, index) => {
+        assert.equal(inv.speedY, speedBefore[index]);
+    });
+
+    updateRucheVictoryCutscene();
+    assert.ok(boss.y < yAtEscape, 'queen climbs away instead of staying to be fought');
+    assert.equal(boss.queenHp, 320);
+
+    for (let i = 0; i < 200 && !boss.escaped; i++) updateRucheVictoryCutscene();
+    assert.equal(boss.escaped, true);
+    assert.ok(boss.y + boss.queenRadius() < 0, 'queen leaves the screen');
 });
 
-test('brood budget exhaustion stops hatching and parks cells dormant', () => {
+test('couvain keep hatching with no lifetime summon cap', () => {
     const boss = startRuche();
     const couvain = boss.cells.find((cell) => cell.role === 'couvain' && cell.hp > 0);
-    boss.broodRemaining = 0;
 
-    assert.equal(boss.tryHatchFromCell(couvain), false);
-    assert.equal(state.invaders.length, 0);
-    assert.equal(couvain.dormant, true);
+    for (let i = 0; i < 40; i++) {
+        state.invaders = [];
+        assert.equal(boss.tryHatchFromCell(couvain), true);
+    }
+    assert.equal(state.invaders.length, 3);
+    assert.equal(couvain.dormant, false);
 
-    // The per-frame updater respects the same budget and goes dormant.
     const fresh = startRuche();
     const nursery = fresh.cells.find((cell) => cell.role === 'couvain');
-    fresh.broodRemaining = 0;
     nursery.hatchTimer = 1;
     nursery.dormant = false;
     fresh.updateCells();
-    assert.equal(state.invaders.length, 0);
-    assert.equal(nursery.dormant, true);
+    assert.equal(state.invaders.length, 3);
+    assert.equal(nursery.hatchTimer, RUCHE_HATCH_COOLDOWN);
+    assert.equal(nursery.dormant, false);
 });
 
 test('drone alive-cap enforcement blocks hatches in both phases', () => {
@@ -156,10 +169,9 @@ test('drone alive-cap enforcement blocks hatches in both phases', () => {
     assert.equal(boss.getAliveCap(), 10);
 
     for (let i = 0; i < 10; i++) state.invaders.push({ type: 'mini_drone' });
-    const budgetBefore = boss.broodRemaining;
     assert.equal(boss.tryHatchFromCell(couvain), false);
     assert.equal(state.invaders.length, 10);
-    assert.equal(boss.broodRemaining, budgetBefore);
+    assert.equal(couvain.dormant, false);
 
     // Phase 2 raises the cap to 14 but still blocks a full hive.
     state.invaders = [];
@@ -240,30 +252,23 @@ test('spawned drones steer toward the player like trackers', () => {
     assert.ok(distanceAfter < distanceBefore);
 });
 
-test('exposed queen bullets curve without changing speed', () => {
+test('shielders and shooters act on the shorter cycles', () => {
     const boss = startRuche();
+    assert.equal(RUCHE_HATCH_COOLDOWN, 210);
+    assert.equal(RUCHE_MIEL_COOLDOWN, 300);
+    assert.equal(RUCHE_STINGER_COOLDOWN, 100);
+
+    const miel = boss.cells.find((cell) => cell.role === 'miel');
+    miel.mielCooldown = 1;
+    boss.updateCells();
+    // A shield applied to a cell later in the same frame is ticked down once.
+    assert.ok(boss.cells.some((cell) => cell.shieldTimer >= RUCHE_MIEL_SHIELD_DURATION - 1));
+    assert.equal(miel.mielCooldown, RUCHE_MIEL_COOLDOWN);
+
+    const shooter = boss.cells.find((cell) => cell.role === 'aiguillon');
+    shooter.stingerCooldown = 1;
     state.enemyBullets = [];
-
-    boss.fireQueenSpiral();
-    assert.equal(state.enemyBullets.length, 2);
-    for (const bullet of state.enemyBullets) assert.notEqual(bullet.curve, 0);
-
-    const bullet = state.enemyBullets[0];
-    const speedBefore = Math.hypot(bullet.vx, bullet.vy);
-    const angleBefore = Math.atan2(bullet.vy, bullet.vx);
-    for (let i = 0; i < 10; i++) bullet.update();
-    const angleAfter = Math.atan2(bullet.vy, bullet.vx);
-    assert.ok(Math.abs(angleAfter - (angleBefore + 10 * bullet.curve)) < 1e-9);
-    assert.ok(Math.abs(Math.hypot(bullet.vx, bullet.vy) - speedBefore) < 1e-9);
-
-    state.enemyBullets = [];
-    boss.fireQueenBurst();
+    boss.updateCells();
     assert.equal(state.enemyBullets.length, 3);
-    for (const burstBullet of state.enemyBullets) assert.notEqual(burstBullet.curve, 0);
-
-    // A plain bullet with no curve still flies straight.
-    const straight = new Bullet(0, 0, 0);
-    straight.update();
-    assert.equal(straight.x, straight.speed);
-    assert.equal(straight.y, 0);
+    assert.equal(shooter.stingerCooldown, RUCHE_STINGER_COOLDOWN);
 });

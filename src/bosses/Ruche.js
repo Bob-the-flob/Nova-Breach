@@ -9,23 +9,25 @@ import Shockwave from '../fx/Shockwave.js';
 import { addScore, applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
 
 // --- Tuning constants (starting values) ---
-// The 6 orbiting cells get x3 HP; the queen keeps her HP. Total pool = cells + queen.
-export const RUCHE_MAX_HP = 1820;
+// The 6 orbiting cells are the whole fight (x3 HP). The queen is not a damage
+// target: when the last cell falls she flees, and the fight ends.
+export const RUCHE_MAX_HP = 1500;
 export const RUCHE_QUEEN_MAX_HP = 320;
 export const RUCHE_CELL_HP = { couvain: 210, aiguillon: 255, miel: 285 };
 export const RUCHE_ORBIT_R = 150;
 export const RUCHE_CELL_R = 34;
-// Angular velocity (rad/frame) applied to the exposed queen's bullets so they curve.
-export const RUCHE_QUEEN_CURVE = 0.025;
 export const RUCHE_QUEEN_R = 48;
 export const RUCHE_INTRO_FRAMES = 150;
-export const RUCHE_STINGER_COOLDOWN = 150;
+// Aiguillon volleys 1.5× as often as the original 150-frame cycle.
+export const RUCHE_STINGER_COOLDOWN = 100;
 export const RUCHE_STINGER_TELEGRAPH = 35;
-export const RUCHE_HATCH_COOLDOWN = 420;
+// Couvain hatch twice as often as the original 420-frame cycle.
+// There is no lifetime brood budget — only the on-screen alive cap.
+export const RUCHE_HATCH_COOLDOWN = 210;
 export const RUCHE_HATCH_COUNT = 3;
-export const RUCHE_MIEL_COOLDOWN = 900;
+// Miel shields three times as often as the original 900-frame cycle.
+export const RUCHE_MIEL_COOLDOWN = 300;
 export const RUCHE_MIEL_SHIELD_DURATION = 150;
-export const RUCHE_BROOD_BUDGET = 54;
 export const RUCHE_ALIVE_CAP_P1 = 10;
 export const RUCHE_ALIVE_CAP_P2 = 14;
 export const RUCHE_ALIVE_CAP_ABS = 18;
@@ -37,6 +39,9 @@ export const RUCHE_HEALER_AMOUNT = 4;
 export const RUCHE_PHASE2_FAST_MULT = 0.75;
 export const RUCHE_CELL_SCORE = 400;
 export const RUCHE_DAMAGE_DISABLE = 999999;
+// Upward launch when the queen abandons the hive. Accelerates each frame.
+export const RUCHE_ESCAPE_SPEED = 1.6;
+export const RUCHE_ESCAPE_ACCEL = 0.12;
 
 export const RUCHE_DRONE_TUNING = {
     mini_drone: { hp: 1, speedY: 2.1 },
@@ -78,27 +83,29 @@ class Ruche extends Boss {
         this.tick = 0;
         this.introTimer = RUCHE_INTRO_FRAMES;
         this.cells = [
-            makeCell('couvain-ll', 'couvain', Math.PI * 0.75, 3, { hatchTimer: 240, stingerCooldown: 0, mielCooldown: 0 }),
+            // Opening staggers keep the original fraction of each role's cycle.
+            makeCell('couvain-ll', 'couvain', Math.PI * 0.75, 3, { hatchTimer: 120, stingerCooldown: 0, mielCooldown: 0 }),
             makeCell('couvain-lr', 'couvain', Math.PI * 0.25, 4, { hatchTimer: RUCHE_HATCH_COOLDOWN, stingerCooldown: 0, mielCooldown: 0 }),
-            makeCell('aiguillon-ul', 'aiguillon', -Math.PI * 0.75, 1, { hatchTimer: 0, stingerCooldown: 120, mielCooldown: 0 }),
-            makeCell('aiguillon-ur', 'aiguillon', -Math.PI * 0.25, 2, { hatchTimer: 0, stingerCooldown: 195, mielCooldown: 0 }),
-            makeCell('miel-top', 'miel', -Math.PI / 2, 0, { hatchTimer: 0, stingerCooldown: 0, mielCooldown: 300 }),
-            makeCell('miel-bottom', 'miel', Math.PI / 2, 5, { hatchTimer: 0, stingerCooldown: 0, mielCooldown: 600 })
+            makeCell('aiguillon-ul', 'aiguillon', -Math.PI * 0.75, 1, { hatchTimer: 0, stingerCooldown: 80, mielCooldown: 0 }),
+            makeCell('aiguillon-ur', 'aiguillon', -Math.PI * 0.25, 2, { hatchTimer: 0, stingerCooldown: 130, mielCooldown: 0 }),
+            makeCell('miel-top', 'miel', -Math.PI / 2, 0, { hatchTimer: 0, stingerCooldown: 0, mielCooldown: 100 }),
+            makeCell('miel-bottom', 'miel', Math.PI / 2, 5, { hatchTimer: 0, stingerCooldown: 0, mielCooldown: 200 })
         ];
         this.queenHp = RUCHE_QUEEN_MAX_HP;
         this.queenMaxHp = RUCHE_QUEEN_MAX_HP;
         this.phase2Triggered = false;
         this.phase3Triggered = false;
         this.phase2Timer = 0;
-        this.broodRemaining = RUCHE_BROOD_BUDGET;
         this.fanCooldown = RUCHE_PHASE2_FAN_COOLDOWN;
         this.fanVolley = 0;
         this.batteryPorteuseSpawned = false;
-        this.spiralAngle = 0;
-        this.spiralCooldown = 0;
-        this.burstCooldown = 80;
+        this.escaping = false;
+        this.escaped = false;
+        this.escapeVy = 0;
         this.cutsceneDetonated = false;
-        this.hp = this.cells.reduce((total, cell) => total + cell.hp, 0) + this.queenHp;
+        // Queen HP is not part of the pool — she is never fought.
+        this.hp = this.cells.reduce((total, cell) => total + cell.hp, 0);
+        this.maxHp = this.hp;
     }
 
     scale() {
@@ -141,13 +148,15 @@ class Ruche extends Boss {
 
     getPhase() {
         const living = this.livingCellCount();
+        // Phase 3 is "cells gone" — the queen flees, she is not fought.
         if (living === 0) return 3;
         if (living <= 3) return 2;
         return 1;
     }
 
     isQueenExposed() {
-        return this.livingCellCount() === 0;
+        // The queen is never a target. Empty cells mean she is fleeing, not exposed.
+        return false;
     }
 
     getAliveCap() {
@@ -158,7 +167,7 @@ class Ruche extends Boss {
     }
 
     recomputeHp() {
-        let total = this.queenHp;
+        let total = 0;
         for (const cell of this.cells) total += Math.max(0, cell.hp);
         this.hp = total;
         return this.hp;
@@ -171,15 +180,8 @@ class Ruche extends Boss {
         return cell.hp === 0;
     }
 
-    damageQueen(amount) {
-        if (this.defeated || this.queenHp <= 0) return false;
-        if (!this.isQueenExposed()) return false;
-        this.queenHp = Math.max(0, this.queenHp - amount);
-        this.recomputeHp();
-        if (this.queenHp === 0) {
-            this.defeated = true;
-            return true;
-        }
+    damageQueen(_amount) {
+        // The queen is not fought. Destroying every cell makes her flee instead.
         return false;
     }
 
@@ -198,7 +200,7 @@ class Ruche extends Boss {
         this.y = Math.max(140, state.height * 0.28) + Math.sin(this.tick * 0.013) * 12;
     }
 
-    spawnDrone(type, x, y, consumeBudget = true) {
+    spawnDrone(type, x, y, _consumeBudget = true) {
         const tuning = RUCHE_DRONE_TUNING[type];
         if (!tuning) return null;
         const drone = new Invader(x, y, type, state.wave);
@@ -221,14 +223,12 @@ class Ruche extends Boss {
             drone.wobble = Math.random() * TAU;
         }
         state.invaders.push(drone);
-        if (consumeBudget) this.broodRemaining = Math.max(0, this.broodRemaining - 1);
         return drone;
     }
 
     canHiveSpawn(count = 1) {
-        if (this.introTimer > 0) return false;
+        if (this.introTimer > 0 || this.escaping || this.defeated) return false;
         if (this.getPhase() === 3) return false;
-        if (this.broodRemaining < count) return false;
         if (state.invaders.length + count > this.getAliveCap()) return false;
         if (state.invaders.length + count > RUCHE_ALIVE_CAP_ABS) return false;
         return true;
@@ -236,12 +236,8 @@ class Ruche extends Boss {
 
     tryHatchFromCell(cell) {
         if (!cell || cell.role !== 'couvain' || cell.hp <= 0) return false;
-        if (cell.dormant || this.introTimer > 0 || this.getPhase() === 3) return false;
-        if (this.broodRemaining <= 0) {
-            cell.dormant = true;
-            return false;
-        }
-        const count = Math.min(RUCHE_HATCH_COUNT, this.broodRemaining);
+        if (cell.dormant || this.introTimer > 0 || this.escaping || this.getPhase() === 3) return false;
+        const count = RUCHE_HATCH_COUNT;
         if (state.invaders.length + count > this.getAliveCap()) return false;
         if (state.invaders.length + count > RUCHE_ALIVE_CAP_ABS) return false;
         const pos = this.cellPosition(cell);
@@ -291,29 +287,6 @@ class Ruche extends Boss {
         sound.playAbility();
     }
 
-    fireQueenSpiral() {
-        if (state.enemyBullets.length >= RUCHE_ENEMY_BULLET_CAP) return;
-        for (const offset of [0, Math.PI]) {
-            const angle = this.spiralAngle + offset;
-            // Opposite arms curve in opposite directions, forming a pinwheel.
-            const curve = offset === 0 ? RUCHE_QUEEN_CURVE : -RUCHE_QUEEN_CURVE;
-            state.enemyBullets.push(new Bullet(this.x, this.y, angle, RUCHE_ROLE_COLORS.aiguillon, true, true, 1, 0, curve));
-        }
-        this.spiralAngle += 0.28;
-    }
-
-    fireQueenBurst() {
-        if (!state.player) return;
-        if (state.enemyBullets.length >= RUCHE_ENEMY_BULLET_CAP) return;
-        const aim = Math.atan2(state.player.y - this.y, state.player.x - this.x);
-        for (const offset of [-0.16, 0, 0.16]) {
-            // Side shots bend away from the centre shot so the burst fans out.
-            const curve = offset < 0 ? -RUCHE_QUEEN_CURVE : RUCHE_QUEEN_CURVE;
-            state.enemyBullets.push(new Bullet(this.x, this.y, aim + offset, RUCHE_ROLE_COLORS.aiguillon, true, true, 1, 0, curve));
-        }
-        sound.playAbility();
-    }
-
     updateCells() {
         const phase = this.getPhase();
         const fastMult = phase === 2 ? RUCHE_PHASE2_FAST_MULT : 1;
@@ -327,18 +300,11 @@ class Ruche extends Boss {
                 if (cell.dormant) continue;
                 cell.hatchTimer--;
                 if (cell.hatchTimer <= 0) {
-                    if (this.broodRemaining <= 0) {
-                        cell.dormant = true;
-                        continue;
-                    }
                     const hatched = this.tryHatchFromCell(cell);
-                    if (hatched) {
-                        cell.hatchTimer = Math.round(RUCHE_HATCH_COOLDOWN * fastMult);
-                    } else if (this.broodRemaining <= 0) {
-                        cell.dormant = true;
-                    } else {
-                        cell.hatchTimer = 30;
-                    }
+                    // Alive-cap misses retry soon; there is no lifetime brood cap to park on.
+                    cell.hatchTimer = hatched
+                        ? Math.round(RUCHE_HATCH_COOLDOWN * fastMult)
+                        : 30;
                 }
             } else if (cell.role === 'aiguillon') {
                 cell.stingerCooldown--;
@@ -357,25 +323,13 @@ class Ruche extends Boss {
     }
 
     updateQueenAttacks() {
-        if (this.introTimer > 0) return;
-        const phase = this.getPhase();
-        if (phase === 2) {
-            this.fanCooldown--;
-            if (this.fanCooldown <= 0) {
-                this.fireQueenFan();
-                this.fanCooldown = RUCHE_PHASE2_FAN_COOLDOWN;
-            }
-        } else if (phase === 3) {
-            this.spiralCooldown--;
-            if (this.spiralCooldown <= 0) {
-                this.fireQueenSpiral();
-                this.spiralCooldown = 14;
-            }
-            this.burstCooldown--;
-            if (this.burstCooldown <= 0) {
-                this.fireQueenBurst();
-                this.burstCooldown = 140;
-            }
+        if (this.introTimer > 0 || this.escaping || this.defeated) return;
+        // Phase 2 fan only. The queen never becomes a fought phase.
+        if (this.getPhase() !== 2) return;
+        this.fanCooldown--;
+        if (this.fanCooldown <= 0) {
+            this.fireQueenFan();
+            this.fanCooldown = RUCHE_PHASE2_FAN_COOLDOWN;
         }
     }
 
@@ -475,15 +429,7 @@ function checkRuchePhaseTransitions(boss) {
     }
     if (!boss.phase3Triggered && living === 0) {
         boss.phase3Triggered = true;
-        state.enemyBullets = [];
-        triggerShake(14);
-        sound.playNova();
-        showRucheBanner('LA REINE EXPOSÉE');
-        for (const drone of state.invaders) {
-            drone.speedY *= 1.6;
-        }
-        boss.spiralCooldown = 30;
-        boss.burstCooldown = 80;
+        startRucheVictoryCutscene();
     }
 }
 
@@ -553,11 +499,13 @@ export function updateRucheFight() {
     }
 
     checkRuchePhaseTransitions(boss);
+    if (boss.defeated || state.current !== GameState.BOSS_FIGHT) return;
+
     boss.updateCells();
     boss.updateQueenAttacks();
     boss.updateHealerDrones();
 
-    if (boss.defeated || boss.queenHp <= 0) {
+    if (boss.defeated || boss.livingCellCount() === 0) {
         startRucheVictoryCutscene();
         return;
     }
@@ -682,6 +630,7 @@ export function updateRucheFight() {
             if (died) {
                 handleRucheCellDeath(boss, cell);
                 checkRuchePhaseTransitions(boss);
+                if (boss.defeated || state.current !== GameState.BOSS_FIGHT) return;
             }
             break;
         }
@@ -689,23 +638,10 @@ export function updateRucheFight() {
 
         const queenR = boss.queenRadius();
         if (Math.hypot(bullet.x - boss.x, bullet.y - boss.y) <= bullet.radius + queenR) {
-            if (boss.introTimer > 0 || !boss.isQueenExposed()) {
-                createParticles(bullet.x, bullet.y, '#ffb300', 6);
-                sound.playBulletIntercept();
-                state.bullets.splice(i, 1);
-                continue;
-            }
-            const coreR = queenR * 0.55 + bullet.radius;
-            const coreHit = Math.hypot(bullet.x - boss.x, bullet.y - boss.y) <= coreR;
-            const died = boss.damageQueen(bullet.damage * (coreHit ? 2 : 1));
-            createParticles(bullet.x, bullet.y, coreHit ? '#00ff66' : '#ff00aa', coreHit ? 10 : 6);
+            // The queen is never a target. Shots splash off her hull.
+            createParticles(bullet.x, bullet.y, '#ffb300', 6);
+            sound.playBulletIntercept();
             state.bullets.splice(i, 1);
-            updateHearts();
-            updateHud();
-            if (died || boss.defeated) {
-                startRucheVictoryCutscene();
-                return;
-            }
         }
     }
 
@@ -789,10 +725,15 @@ export function startRucheVictoryCutscene() {
     if (boss.defeated && state.current === GameState.BOSS_CUTSCENE) return;
 
     boss.hp = 0;
-    boss.queenHp = 0;
+    // She leaves at full health. The fight is over because the cells are gone.
+    boss.queenHp = boss.queenMaxHp || RUCHE_QUEEN_MAX_HP;
+    boss.escaping = true;
+    boss.escaped = false;
+    boss.escapeVy = RUCHE_ESCAPE_SPEED;
     boss.defeated = true;
     boss.stopped = true;
     boss.cutsceneDetonated = false;
+    boss.phase3Triggered = true;
     state.current = GameState.BOSS_CUTSCENE;
     state.victoryCutsceneTimer = 0;
     state.victoryBossType = boss.type;
@@ -801,10 +742,10 @@ export function startRucheVictoryCutscene() {
     state.powerups = [];
     updateHud();
 
-    sound.playExplosion(true);
-    triggerShake(16);
-    createParticles(boss.x, boss.y, RUCHE_ROLE_COLORS.base, 24);
-    showRucheBanner('LA RUCHE DÉMANTELÉE', 2400);
+    sound.playAbility();
+    triggerShake(8);
+    createParticles(boss.x, boss.y + 18, RUCHE_ROLE_COLORS.base, 16);
+    showRucheBanner("LA REINE S'ÉCHAPPE", 2400);
 }
 
 export function updateRucheVictoryCutscene() {
@@ -830,47 +771,48 @@ export function updateRucheVictoryCutscene() {
         if (shockwave.finished) state.shockwaves.splice(i, 1);
     }
 
-    if (state.victoryCutsceneTimer <= 90) {
-        if (state.victoryCutsceneTimer % 10 === 0) {
-            const ringIndex = Math.floor(state.victoryCutsceneTimer / 10) % 6;
-            const angle = (ringIndex * TAU) / 6 - Math.PI / 2;
-            const x = boss.x + Math.cos(angle) * boss.orbitRadius();
-            const y = boss.y + Math.sin(angle) * boss.orbitRadius();
-            sound.playExplosion(false);
-            triggerShake(6);
-            createParticles(x, y, RUCHE_ROLE_COLORS.base, 14);
-            createParticles(x, y, '#ffffff', 6);
+    if (!boss.escaped) {
+        boss.escapeVy = (boss.escapeVy || RUCHE_ESCAPE_SPEED) + RUCHE_ESCAPE_ACCEL;
+        boss.y -= boss.escapeVy;
+        if (state.victoryCutsceneTimer % 2 === 0) {
+            const trailY = boss.y + boss.queenRadius() * 0.9;
+            createParticles(boss.x, trailY, RUCHE_ROLE_COLORS.base, 3);
+            createParticles(boss.x, trailY + 8, '#ffffff', 1);
         }
-        if (state.victoryCutsceneTimer % 5 === 0 && state.invaders.length > 0) {
-            const inv = state.invaders.shift();
-            if (inv) {
-                sound.playExplosion(false);
-                createParticles(inv.x, inv.y, inv.color, 18);
-            }
-        }
-        if (state.victoryCutsceneTimer === 90) {
-            while (state.invaders.length > 0) {
-                const inv = state.invaders.shift();
-                if (inv) createParticles(inv.x, inv.y, inv.color, 14);
-            }
-            boss.cutsceneDetonated = true;
-            sound.playExplosion(true);
+        if (boss.y + boss.queenRadius() < -24) {
+            boss.escaped = true;
             sound.playNova();
-            triggerShake(24);
-            state.shockwaves.push(new Shockwave(
-                boss.x,
-                boss.y,
-                Math.max(state.width, state.height) * 0.8,
-                RUCHE_ROLE_COLORS.base
-            ));
-            createParticles(boss.x, boss.y, '#00ff66', 40);
-            createParticles(boss.x, boss.y, RUCHE_ROLE_COLORS.base, 40);
-            createParticles(boss.x, boss.y, '#ffffff', 25);
+            triggerShake(6);
         }
-        return false;
     }
 
-    return state.victoryCutsceneTimer >= 150 && state.shockwaves.length === 0;
+    if (state.victoryCutsceneTimer % 6 === 0 && state.invaders.length > 0) {
+        const inv = state.invaders.shift();
+        if (inv) {
+            sound.playExplosion(false);
+            createParticles(inv.x, inv.y, inv.color, 16);
+        }
+    }
+
+    if (boss.escaped && !boss.cutsceneDetonated && state.victoryCutsceneTimer >= 12) {
+        while (state.invaders.length > 0) {
+            const inv = state.invaders.shift();
+            if (inv) createParticles(inv.x, inv.y, inv.color, 12);
+        }
+        boss.cutsceneDetonated = true;
+        // Departure ripple at the top edge — she is gone, not destroyed.
+        state.shockwaves.push(new Shockwave(
+            boss.x,
+            8,
+            Math.max(180, Math.min(state.width, state.height) * 0.45),
+            RUCHE_ROLE_COLORS.base
+        ));
+    }
+
+    return boss.escaped
+        && boss.cutsceneDetonated
+        && state.victoryCutsceneTimer >= 70
+        && state.shockwaves.length === 0;
 }
 
 function drawHexagon(ctx, x, y, radius, rotation = 0) {
@@ -897,10 +839,11 @@ export function drawRucheBoss() {
     const baseQueenR = boss.queenRadius();
     const phase = boss.getPhase();
 
-    if (boss.cutsceneDetonated) return;
+    if (boss.escaped || boss.cutsceneDetonated) return;
 
-    const jitterX = boss.defeated ? (Math.random() - 0.5) * 10 : 0;
-    const jitterY = boss.defeated ? (Math.random() - 0.5) * 10 : 0;
+    const fleeing = boss.escaping && !boss.escaped;
+    const jitterX = boss.defeated && !fleeing ? (Math.random() - 0.5) * 10 : 0;
+    const jitterY = boss.defeated && !fleeing ? (Math.random() - 0.5) * 10 : 0;
 
     for (const cell of boss.cells) {
         if (cell.hp <= 0) continue;
@@ -1010,14 +953,26 @@ export function drawRucheBoss() {
         ctx.restore();
     }
 
-    if (boss.queenHp <= 0 && boss.defeated && state.current === GameState.BOSS_CUTSCENE) {
-        if (state.victoryCutsceneTimer > 90) return;
-    }
     const qx = boss.x + jitterX;
     const qy = boss.y + jitterY;
-    const queenR = baseQueenR * pulse;
-    const exposed = boss.isQueenExposed();
-    const outerColor = phase === 3 ? RUCHE_ROLE_COLORS.aiguillon : RUCHE_ROLE_COLORS.base;
+    const queenR = baseQueenR * (fleeing ? 1.04 : pulse);
+    const outerColor = fleeing ? '#ffe082' : RUCHE_ROLE_COLORS.base;
+
+    if (fleeing) {
+        const flame = queenR * 0.7 + (boss.escapeVy || 0) * 3;
+        ctx.save();
+        ctx.fillStyle = RUCHE_ROLE_COLORS.base;
+        ctx.shadowColor = '#ffea00';
+        ctx.shadowBlur = 18;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(qx - queenR * 0.32, qy + queenR * 0.55);
+        ctx.lineTo(qx + queenR * 0.32, qy + queenR * 0.55);
+        ctx.lineTo(qx, qy + queenR * 0.55 + flame);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
 
     ctx.save();
     ctx.strokeStyle = outerColor;
@@ -1040,11 +995,11 @@ export function drawRucheBoss() {
     }
 
     const corePulse = Math.sin(boss.tick * 0.12) * 2;
-    const coreColor = exposed ? '#00ff66' : RUCHE_ROLE_COLORS.base;
-    ctx.fillStyle = exposed ? 'rgba(0, 255, 102, 0.9)' : 'rgba(255, 179, 0, 0.55)';
+    const coreColor = fleeing ? '#ffe082' : RUCHE_ROLE_COLORS.base;
+    ctx.fillStyle = fleeing ? 'rgba(255, 224, 130, 0.85)' : 'rgba(255, 179, 0, 0.55)';
     ctx.strokeStyle = coreColor;
     ctx.shadowColor = coreColor;
-    ctx.shadowBlur = exposed ? 26 : 14;
+    ctx.shadowBlur = fleeing ? 22 : 14;
     ctx.lineWidth = Math.max(2, 3 * scale);
     ctx.beginPath();
     ctx.arc(qx, qy, queenR * 0.34 + corePulse, 0, TAU);
