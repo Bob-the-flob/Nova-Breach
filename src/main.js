@@ -394,9 +394,11 @@ export function triggerNova() {
             return;
         }
         if (state.player.shipType === 'cadran') {
-            // Sweep: a clock-hand beam grows and spins from the ship's centre
-            // for the same 180 frames as the Destrier's laser.
-            state.player.sweepTimer = 180;
+            // Sweep: a clock-hand beam grows and spins from the ship's centre.
+            // It runs the base 180 frames plus one extra semi-circuit (π) of
+            // rotation before finishing — longer than the Destrier's 180-frame
+            // laser.
+            state.player.sweepTimer = state.player.sweepDuration;
             state.player.sweepAngle = -Math.PI / 2;
             state.player.sweepLength = state.player.sweepMinLength || 120;
             sound.playAbility();
