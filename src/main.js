@@ -1605,6 +1605,48 @@ function gameLoop(now = performance.now()) {
     draw();
 }
 
+/* ==============================================================
+   PRÉ-PARTIE : VITESSE DE SIMULATION
+   La vitesse ne peut être réglée qu'avant une partie (après le choix de
+   la classe), jamais pendant le jeu : le curseur a donc quitté l'écran
+   PARAMÈTRES pour cet écran dédié.
+   ============================================================== */
+const GAME_SPEED_MIN = 0.25;
+const GAME_SPEED_MAX = 4;
+const GAME_SPEED_STORAGE_KEY = 'neon_invaders_game_speed';
+
+function formatGameSpeed(speed) {
+    return `${speed % 1 === 0 ? speed : speed.toFixed(2)}x`;
+}
+
+function getStoredGameSpeed() {
+    const saved = Number(localStorage.getItem(GAME_SPEED_STORAGE_KEY));
+    return Number.isFinite(saved) && saved >= GAME_SPEED_MIN && saved <= GAME_SPEED_MAX
+        ? saved
+        : 1.0;
+}
+
+export function setGameSpeed(speed) {
+    const clamped = Math.max(GAME_SPEED_MIN, Math.min(GAME_SPEED_MAX, speed));
+    state.gameSpeed = clamped;
+    localStorage.setItem(GAME_SPEED_STORAGE_KEY, String(clamped));
+    updateHud();
+    return clamped;
+}
+
+function openSpeedSelection() {
+    const screen = document.getElementById('speed-selection-screen');
+    const slider = document.getElementById('speed-selection-slider');
+    const valueLabel = document.getElementById('speed-selection-val');
+    if (!screen || !slider) return;
+
+    // Repartir de la dernière vitesse utilisée, comme le réglage le faisait.
+    const stored = getStoredGameSpeed();
+    slider.value = String(stored);
+    if (valueLabel) valueLabel.textContent = formatGameSpeed(stored);
+    screen.classList.remove('hidden');
+}
+
 function openShipSelection(context, startAtWave = 1) {
     shipSelectionContext = context;
     startWaveSelection = startAtWave;
@@ -1634,7 +1676,7 @@ function openShipSelection(context, startAtWave = 1) {
                     styleCard?.replaceWith(createActiveStyleCard());
                 }
             } else {
-                initGame(startWaveSelection);
+                openSpeedSelection();
             }
         });
         options.appendChild(button);
@@ -1660,7 +1702,13 @@ function bindGameEvents() {
         document.getElementById('ship-selection-screen')?.classList.add('hidden');
         if (shipSelectionContext === 'start') document.getElementById('start-screen')?.classList.remove('hidden');
     });
-    document.getElementById('restart-btn')?.addEventListener('click', () => initGame());
+    document.getElementById('restart-btn')?.addEventListener('click', () => {
+        // Même parcours que les boutons de démarrage : classe puis vitesse.
+        // La dernière vitesse utilisée est simplement pré-remplie dans le
+        // sélecteur, jamais appliquée silencieusement.
+        const startWave = state.developerMode ? state.developerStartWave : 1;
+        openShipSelection('restart', startWave);
+    });
     document.getElementById('pause-btn')?.addEventListener('click', togglePause);
     document.getElementById('resume-btn')?.addEventListener('click', togglePause);
     document.getElementById('quit-menu-btn')?.addEventListener('click', returnToMainMenu);
@@ -1678,8 +1726,6 @@ function bindGameEvents() {
     const joystickPositionSetting = document.getElementById('joystick-position-setting');
     const joystickPositionSlider = document.getElementById('joystick-position');
     const joystickPositionVal = document.getElementById('joystick-position-val');
-    const gameSpeedSlider = document.getElementById('setting-game-speed');
-    const gameSpeedVal = document.getElementById('game-speed-val');
     const posLeftRadio = document.getElementById('nova-pos-left');
     const posRightRadio = document.getElementById('nova-pos-right');
     const dragControlRadio = document.getElementById('control-drag');
@@ -1750,9 +1796,9 @@ function bindGameEvents() {
             if (developerWaveError) developerWaveError.textContent = 'Choisissez une vague entière entre 1 et 1000.';
             return;
         }
-        state.developerMode = true;
-        state.developerStartWave = selectedWave;
-        initGame();
+        // Le mode développeur n'est activé qu'au lancement effectif, sinon
+        // un simple retour en arrière le laisserait actif pour un run normal.
+        openShipSelection('developer', selectedWave);
     });
 
     developerCancelBtn?.addEventListener('click', () => {
@@ -1765,29 +1811,6 @@ function bindGameEvents() {
         const val = parseFloat(e.target.value);
         sound.setVolume(val);
         if (volumeVal) volumeVal.textContent = `${Math.round(val * 100)}%`;
-    });
-
-    const formatGameSpeed = (speed) => `${speed % 1 === 0 ? speed : speed.toFixed(2)}x`;
-    const GAME_SPEED_MIN = 0.25;
-    const GAME_SPEED_MAX = 4;
-    const updateGameSpeed = (speed) => {
-        const clamped = Math.max(GAME_SPEED_MIN, Math.min(GAME_SPEED_MAX, speed));
-        state.gameSpeed = clamped;
-        if (gameSpeedVal) gameSpeedVal.textContent = formatGameSpeed(clamped);
-        if (gameSpeedSlider && Number(gameSpeedSlider.value) !== clamped) {
-            gameSpeedSlider.value = String(clamped);
-        }
-        updateHud();
-        localStorage.setItem('neon_invaders_game_speed', String(clamped));
-    };
-    const savedGameSpeed = Number(localStorage.getItem('neon_invaders_game_speed'));
-    const initialGameSpeed = Number.isFinite(savedGameSpeed) && savedGameSpeed >= GAME_SPEED_MIN && savedGameSpeed <= GAME_SPEED_MAX
-        ? savedGameSpeed
-        : 1.0;
-    if (gameSpeedSlider) gameSpeedSlider.value = String(initialGameSpeed);
-    updateGameSpeed(initialGameSpeed);
-    gameSpeedSlider?.addEventListener('input', (e) => {
-        updateGameSpeed(parseFloat(e.target.value));
     });
 
     const updateControlHeight = (height) => {
@@ -1856,6 +1879,27 @@ function bindGameEvents() {
     dragControlRadio.checked = state.touchControlMode === 'drag';
     joystickControlRadio.checked = state.touchControlMode === 'joystick';
     updateNovaPos(posLeftRadio?.checked ? 'left' : 'right');
+
+    // Sélecteur de vitesse pré-partie (après le choix de classe).
+    const speedSlider = document.getElementById('speed-selection-slider');
+    const speedValueLabel = document.getElementById('speed-selection-val');
+    speedSlider?.addEventListener('input', (e) => {
+        const speed = parseFloat(e.target.value);
+        if (speedValueLabel) speedValueLabel.textContent = formatGameSpeed(speed);
+    });
+    document.getElementById('speed-launch-btn')?.addEventListener('click', () => {
+        setGameSpeed(speedSlider ? parseFloat(speedSlider.value) : getStoredGameSpeed());
+        document.getElementById('speed-selection-screen')?.classList.add('hidden');
+        if (shipSelectionContext === 'developer') {
+            state.developerMode = true;
+            state.developerStartWave = startWaveSelection;
+        }
+        initGame(startWaveSelection);
+    });
+    document.getElementById('speed-back-btn')?.addEventListener('click', () => {
+        document.getElementById('speed-selection-screen')?.classList.add('hidden');
+        openShipSelection(shipSelectionContext, startWaveSelection);
+    });
 }
 
 startUpdateChecks();
