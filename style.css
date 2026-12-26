@@ -491,6 +491,9 @@ body.joystick-enabled #mobile-joystick {
 .ship-selection-screen {
     z-index: 35;
 }
+.speed-selection-screen {
+    z-index: 36;
+}
 .ship-selection-options {
     display: flex;
     flex-direction: column;

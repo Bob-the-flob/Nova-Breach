@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js and version.json on
        every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.1.0">
-  <link rel="stylesheet" href="style.css?v=1.1.0">
+  <meta name="game-version" content="1.2.0">
+  <link rel="stylesheet" href="style.css?v=1.2.0">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
@@ -102,6 +102,7 @@
           <p>Tir : <span>Automatique et continu vers le haut</span></p>
           <p>Pause : <span>Touche P, Échap ou le bouton PAUSE</span></p>
           <p>Level Up : <span>Choix d'améliorations et de styles toutes les 5 vagues !</span></p>
+          <p>Vitesse : <span>Choisie avant chaque partie, après la classe</span></p>
           <p>Contre-attaque : <span>Détruisez les tirs ennemis avec vos balles !</span></p>
           <p>Classe Cadran : <span>Double aiguille avant/arrière, canon rotatif en mode 3X et Balayage tournant</span></p>
           <p>Périmètre : <span>Les ennemis restent confinés dans la zone de combat !</span></p>
@@ -117,11 +118,6 @@
           <div class="setting-item">
             <label for="setting-volume" class="stat-label">Volume Principal (<span id="volume-val">100%</span>)</label>
             <input type="range" id="setting-volume" min="0" max="1" step="0.05" value="1">
-          </div>
-          <div class="setting-item">
-            <label for="setting-game-speed" class="stat-label">Vitesse du jeu (<span id="game-speed-val">1x</span>)</label>
-            <input type="range" id="setting-game-speed" min="0.25" max="4" step="0.25" value="1">
-            <span class="setting-hint">0.25x à 4x — le score est multiplié par la vitesse.</span>
           </div>
           <div class="setting-item">
             <label class="stat-label">Contrôle tactile</label>
@@ -212,6 +208,22 @@
         <p class="subtitle">CHOISISSEZ VOTRE CLASSE</p>
         <div id="ship-selection-options" class="ship-selection-options"></div>
         <button id="ship-selection-cancel-btn" class="btn-secondary" type="button">ANNULER</button>
+      </div>
+    </div>
+
+    <div id="speed-selection-screen" class="overlay-screen hidden speed-selection-screen">
+      <div class="modal-box">
+        <h1 class="title-neon">VITESSE DU JEU</h1>
+        <p class="subtitle">CHOISISSEZ LA VITESSE DE SIMULATION</p>
+        <div class="setting-item">
+          <label for="speed-selection-slider" class="stat-label">Vitesse (<span id="speed-selection-val">1x</span>)</label>
+          <input type="range" id="speed-selection-slider" min="0.25" max="4" step="0.25" value="1">
+          <span class="setting-hint">0.25x à 4x — le score est multiplié par la vitesse.</span>
+        </div>
+        <div class="menu-actions">
+          <button class="btn-play" id="speed-launch-btn" type="button">LANCER LA MISSION</button>
+          <button class="btn-secondary" id="speed-back-btn" type="button">RETOUR</button>
+        </div>
       </div>
     </div>
 
