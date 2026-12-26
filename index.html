@@ -46,6 +46,8 @@
         <div class="nova-gauge-wrap">
           <div class="nova-gauge-fill" id="hud-nova-fill"></div>
         </div>
+        <div class="stat-label" style="margin-top: 6px;">Vitesse</div>
+        <div class="stat-value" id="hud-speed" style="color: #00f0ff; text-shadow: 0 0 10px #00f0ff;">1x</div>
       </div>
     </div>
 
@@ -115,6 +117,11 @@
           <div class="setting-item">
             <label for="setting-volume" class="stat-label">Volume Principal (<span id="volume-val">100%</span>)</label>
             <input type="range" id="setting-volume" min="0" max="1" step="0.05" value="1">
+          </div>
+          <div class="setting-item">
+            <label for="setting-game-speed" class="stat-label">Vitesse du jeu (<span id="game-speed-val">1x</span>)</label>
+            <input type="range" id="setting-game-speed" min="0.25" max="4" step="0.25" value="1">
+            <span class="setting-hint">0.25x à 4x — le score est multiplié par la vitesse.</span>
           </div>
           <div class="setting-item">
             <label class="stat-label">Contrôle tactile</label>
@@ -228,6 +235,10 @@
           <div>
             <div class="stat-label">Destructions</div>
             <div class="stat-value" id="go-kills" style="color:#00ffaa;">0</div>
+          </div>
+          <div>
+            <div class="stat-label">Vitesse</div>
+            <div class="stat-value" id="go-speed" style="color:#00f0ff;">1x</div>
           </div>
         </div>
         <button class="btn-play" id="restart-btn">RECOMMENCER</button>

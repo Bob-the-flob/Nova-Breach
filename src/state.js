@@ -49,6 +49,9 @@ export const state = {
     score: 0,
     combo: 1.0,
     comboTimer: 0,
+    // Game speed multiplier (0.25x – 4x). 1.0 = normal 60fps-equivalent pace.
+    // Score is scaled by this multiplier so faster runs earn more points.
+    gameSpeed: 1.0,
     wave: 1,
     developerMode: false,
     developerStartWave: 1,
