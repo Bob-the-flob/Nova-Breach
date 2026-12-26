@@ -444,25 +444,17 @@ export function triggerNova() {
                 state.invaders.splice(i, 1);
             }
             if (boss.introTimer <= 0) {
-                if (boss.isQueenExposed()) {
-                    const queenMax = boss.queenMaxHp || 320;
-                    const died = boss.damageQueen(queenMax * 0.2);
-                    createParticles(boss.x, boss.y, '#ff00bb', 32);
-                    updateHearts();
-                    updateHud();
-                    if (died || boss.defeated) {
-                        startActiveBossVictoryCutscene();
-                    }
-                } else {
-                    for (const cell of boss.livingCells()) {
-                        if (cell.shieldTimer > 0) continue;
-                        const died = boss.damageCell(cell, cell.maxHp * 0.12);
-                        const pos = boss.cellPosition(cell);
-                        createParticles(pos.x, pos.y, '#ff00bb', 10);
-                        if (died) handleRucheCellDeath(boss, cell);
-                    }
-                    updateHearts();
-                    updateHud();
+                for (const cell of boss.livingCells()) {
+                    if (cell.shieldTimer > 0) continue;
+                    const died = boss.damageCell(cell, cell.maxHp * 0.12);
+                    const pos = boss.cellPosition(cell);
+                    createParticles(pos.x, pos.y, '#ff00bb', 10);
+                    if (died) handleRucheCellDeath(boss, cell);
+                }
+                updateHearts();
+                updateHud();
+                if (boss.livingCellCount() === 0) {
+                    startRucheVictoryCutscene();
                 }
             }
             return;
@@ -625,23 +617,13 @@ export function applyPlayerSweepDamage() {
                 hitCell = true;
                 if (died) handleRucheCellDeath(boss, cell);
             }
-            if (boss.isQueenExposed()) {
-                const queenR = typeof boss.queenRadius === 'function' ? boss.queenRadius() : 48;
-                if (pointNearSegment(boss.x, boss.y, segment.x1, segment.y1, segment.x2, segment.y2, beamHalfWidth + queenR)) {
-                    const died = boss.damageQueen(sweepDamageAt(Math.hypot(boss.x - player.x, boss.y - player.y)));
-                    if (player.sweepTimer % 12 === 0) createParticles(boss.x, boss.y, '#00ff66', 3);
-                    hitCell = true;
-                    if (died || boss.defeated) {
-                        updateHearts();
-                        updateHud();
-                        startRucheVictoryCutscene();
-                        return true;
-                    }
-                }
-            }
             if (hitCell) {
                 updateHearts();
                 updateHud();
+                if (boss.livingCellCount() === 0) {
+                    startRucheVictoryCutscene();
+                    return true;
+                }
                 return boss.defeated;
             }
             return false;
@@ -744,20 +726,11 @@ export function applyPlayerLaserDamage() {
             updateHearts();
             updateHud();
             if (died) handleRucheCellDeath(boss, lowest.cell);
-            return boss.defeated;
-        }
-        if (boss.isQueenExposed()) {
-            const queenR = typeof boss.queenRadius === 'function' ? boss.queenRadius() : 48;
-            if (boss.y < player.y && Math.abs(boss.x - player.x) <= queenR + beamWidth / 2) {
-                const died = boss.damageQueen(0.45 * player.damageLevel);
-                if (player.laserTimer % 12 === 0) createParticles(player.x, boss.y, '#00ff66', 3);
-                updateHearts();
-                updateHud();
-                if (died || boss.defeated) {
-                    startRucheVictoryCutscene();
-                    return true;
-                }
+            if (boss.livingCellCount() === 0) {
+                startRucheVictoryCutscene();
+                return true;
             }
+            return boss.defeated;
         }
         return false;
     }
@@ -1058,7 +1031,7 @@ export function showVictoryScreen() {
             : state.victoryBossType === 'cadran'
                 ? 'Cadran est arrêté !'
                 : state.victoryBossType === 'ruche'
-                    ? 'La Ruche est démantelée !'
+                    ? 'La reine s\'est enfuie !'
                     : 'Le noble Destrier est vaincu !';
     }
     if (el) el.classList.remove('hidden');
