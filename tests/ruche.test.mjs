@@ -16,13 +16,15 @@ after(() => mock.restoreAll());
 
 const { initGame, startWave } = await import('../src/main.js');
 const { state, GameState } = await import('../src/state.js');
+const { default: Invader } = await import('../src/entities/Invader.js');
 const {
     updateRucheFight,
     updateRucheVictoryCutscene,
     RUCHE_HATCH_COOLDOWN,
     RUCHE_MIEL_COOLDOWN,
     RUCHE_STINGER_COOLDOWN,
-    RUCHE_MIEL_SHIELD_DURATION
+    RUCHE_MIEL_SHIELD_DURATION,
+    RUCHE_PHASE2_SPAWN_COOLDOWN
 } = await import('../src/bosses/Ruche.js');
 
 function startRuche() {
@@ -31,6 +33,16 @@ function startRuche() {
     const boss = state.boss;
     assert.equal(boss.type, 'ruche');
     boss.introTimer = 0;
+    return boss;
+}
+
+function enterPhase2() {
+    const boss = startRuche();
+    for (const cell of boss.cells.slice(0, 3)) boss.damageCell(cell, cell.maxHp);
+    updateRucheFight();
+    assert.equal(boss.getPhase(), 2);
+    state.invaders = [];
+    state.player = null;
     return boss;
 }
 
@@ -101,6 +113,87 @@ test('phase 2 triggers at 3 living cells with a scripted brood wave', () => {
         if (inv.type === 'healer') assert.equal(inv.maxHp, 10);
         assert.ok(inv.shootCooldown > 10000, 'drones never shoot; cells are the shooters');
     }
+});
+
+test('queen summons one random healer, splitter or tracker every 180 phase-2 frames', (t) => {
+    const boss = enterPhase2();
+    assert.equal(RUCHE_PHASE2_SPAWN_COOLDOWN, 180);
+    assert.equal(boss.phase2Timer, 0);
+    let roll = 0;
+    t.mock.method(Math, 'random', () => roll);
+
+    for (const [index, type] of ['healer', 'splitter', 'tracker'].entries()) {
+        roll = [0, 0.5, 0.999][index];
+        for (let frame = 1; frame < RUCHE_PHASE2_SPAWN_COOLDOWN; frame++) {
+            updateRucheFight();
+            assert.equal(state.invaders.length, 0, `no summon before the ${index + 1}st interval`);
+        }
+        updateRucheFight();
+        assert.equal(state.invaders.length, 1);
+        const drone = state.invaders[0];
+        assert.equal(drone.type, type);
+        assert.equal(drone.x, boss.x);
+        const movement = type === 'tracker' ? drone.speed : drone.speedY;
+        assert.equal(drone.y, boss.y + 20 + movement, 'spawned at the queen, then moved one frame');
+        assert.equal(drone.homing, true);
+        assert.ok(drone.shootCooldown > 10000);
+        assert.equal(boss.phase2Timer, (index + 1) * RUCHE_PHASE2_SPAWN_COOLDOWN);
+        state.invaders = [];
+    }
+});
+
+test('queen does not summon in phase 1, during intro or after the cells are gone', () => {
+    const boss = startRuche();
+    boss.phase2Timer = RUCHE_PHASE2_SPAWN_COOLDOWN;
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, 0);
+
+    boss.introTimer = 1;
+    for (const cell of boss.cells.slice(0, 3)) boss.damageCell(cell, cell.maxHp);
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, 0);
+
+    boss.introTimer = 0;
+    updateRucheFight();
+    assert.equal(boss.phase2Triggered, true);
+    state.invaders = [];
+    boss.phase2Timer = RUCHE_PHASE2_SPAWN_COOLDOWN;
+    for (const cell of boss.livingCells()) boss.damageCell(cell, cell.maxHp);
+    updateRucheFight();
+    assert.equal(state.current, GameState.BOSS_CUTSCENE);
+    assert.equal(boss.getPhase(), 3);
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, 0);
+});
+
+test('queen summons respect the hive cap and resume on the next scheduled interval', (t) => {
+    const boss = enterPhase2();
+    t.mock.method(Math, 'random', () => 0.999);
+    state.invaders = Array.from({ length: boss.getAliveCap() }, () => ({ type: 'mini_drone' }));
+    boss.phase2Timer = RUCHE_PHASE2_SPAWN_COOLDOWN;
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, boss.getAliveCap());
+
+    state.invaders.pop();
+    boss.phase2Timer++;
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, boss.getAliveCap() - 1, 'no immediate catch-up summon');
+    boss.phase2Timer = RUCHE_PHASE2_SPAWN_COOLDOWN * 2;
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, boss.getAliveCap());
+    assert.equal(state.invaders.at(-1).type, 'tracker');
+});
+
+test('queen can summon another healer while one is still alive', (t) => {
+    const boss = enterPhase2();
+    t.mock.method(Math, 'random', () => 0);
+    const original = boss.spawnDrone('healer', boss.x, boss.y + 20);
+    boss.phase2Timer = RUCHE_PHASE2_SPAWN_COOLDOWN;
+    boss.updateQueenAttacks();
+    assert.equal(state.invaders.length, 2);
+    assert.equal(state.invaders[0], original);
+    assert.equal(state.invaders[1].type, 'healer');
+    assert.notEqual(state.invaders[1], original);
 });
 
 test('last cell makes the queen escape instead of opening a queen fight', () => {
@@ -214,6 +307,25 @@ test('spawned drones use boss-tuned HP and speed, never Wave-60 scaling', () => 
         assert.ok(Number.isFinite(drone.angle));
         assert.ok(drone.shootCooldown > 10000);
     }
+});
+
+test('queen-spawned trackers retain normal tracker stats and movement', () => {
+    const boss = startRuche();
+    state.player.x = 700;
+    state.player.y = 200;
+    state.player.slowAura = 0;
+    const reference = new Invader(200, 200, 'tracker', state.wave);
+    const drone = boss.spawnDrone('tracker', 200, 200);
+    assert.equal(drone.maxHp, reference.maxHp);
+    assert.equal(drone.hp, reference.hp);
+    assert.equal(drone.speed, reference.speed);
+    assert.equal(drone.speedY, reference.speedY);
+    assert.equal(drone.homing, true);
+    assert.ok(drone.shootCooldown > 10000);
+
+    drone.update();
+    assert.ok(drone.x > 200, 'tracker moves toward the player using its own speed');
+    assert.ok(drone.speed > 0);
 });
 
 test('narrow-width layout keeps all six cells on screen', () => {
