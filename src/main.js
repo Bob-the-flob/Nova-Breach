@@ -451,7 +451,9 @@ export function triggerNova() {
 }
 
 export function addScore(pts) {
-    state.score += Math.round(pts * state.combo);
+    // Points scale with the active game-speed multiplier, so playing at a
+    // faster pace earns proportionally more score.
+    state.score += Math.round(pts * state.combo * state.gameSpeed);
     state.combo = Math.min(4.0, +(state.combo + 0.1).toFixed(1));
     state.comboTimer = 160 + (state.player ? state.player.comboBonusTime : 0);
     updateHud();
@@ -663,6 +665,7 @@ export function applyPlayerLaserDamage() {
 const hudScore = document.getElementById('hud-score');
 const hudCombo = document.getElementById('hud-combo');
 const hudWave = document.getElementById('hud-wave');
+const hudSpeed = document.getElementById('hud-speed');
 const hudNovaFill = document.getElementById('hud-nova-fill');
 const hudHearts = document.getElementById('hud-hearts');
 const hudStatus = document.getElementById('hud-status');
@@ -677,6 +680,7 @@ const ensembleRoseFillEl = document.getElementById('ensemble-rose-fill');
 export function updateHud() {
     if (hudScore) hudScore.textContent = state.score.toLocaleString();
     if (hudCombo) hudCombo.textContent = `x${state.combo.toFixed(1)} Combo`;
+    if (hudSpeed) hudSpeed.textContent = `${state.gameSpeed % 1 === 0 ? state.gameSpeed : state.gameSpeed.toFixed(2)}x`;
     if (hudWave) {
         hudWave.textContent = state.bossActive
             ? (state.boss?.type === 'ensemble'
@@ -1053,10 +1057,12 @@ export function endGame() {
     const goBest = document.getElementById('go-best');
     const goWave = document.getElementById('go-wave');
     const goKills = document.getElementById('go-kills');
+    const goSpeed = document.getElementById('go-speed');
     if (goScore) goScore.textContent = state.score.toLocaleString();
     if (goBest) goBest.textContent = state.highScore.toLocaleString();
     if (goWave) goWave.textContent = state.wave;
     if (goKills) goKills.textContent = state.kills;
+    if (goSpeed) goSpeed.textContent = `${state.gameSpeed % 1 === 0 ? state.gameSpeed : state.gameSpeed.toFixed(2)}x`;
     
     const goScreen = document.getElementById('gameover-screen');
     if (goScreen) goScreen.classList.remove('hidden');
@@ -1227,9 +1233,6 @@ export function startWave(waveNum) {
    MAIN LOOP
    ============================================================== */
 function update() {
-    if ([GameState.PLAYING, GameState.BOSS_FIGHT, GameState.BOSS_CUTSCENE].includes(state.current)) {
-        state.totalPlaySeconds += 1 / 60;
-    }
     if (state.current === GameState.GAMEOVER || state.current === GameState.MENU) return;
     
     if (state.current === GameState.BOSS_FIGHT) {
@@ -1564,10 +1567,42 @@ function draw() {
     state.ctx.restore();
 }
 
-function gameLoop() {
-    update();
-    draw();
+// Fixed-timestep simulation. The world always advances in discrete 1/60s
+// steps regardless of display refresh rate, so game speed is identical on
+// 60Hz, 120Hz, 144Hz, etc. (Previously update() ran once per rAF, so the
+// game ran 2x fast on 120Hz displays and slow-motion under lag.)
+// The accumulator is scaled by state.gameSpeed (0.25x–4x, set via the
+// settings slider), which is what makes the game run faster or slower.
+const STEP_SECONDS = 1 / 60;
+const MAX_STEPS_PER_FRAME = 5; // spiral-of-death guard after hitches/tab switches
+let lastFrameTime = 0;
+let accumulator = 0;
+
+function gameLoop(now = performance.now()) {
     requestAnimationFrame(gameLoop);
+
+    if (!lastFrameTime) lastFrameTime = now;
+    let frameDelta = (now - lastFrameTime) / 1000;
+    lastFrameTime = now;
+    // Clamp huge gaps (tab switch, debugger pause) so we don't burst-simulate.
+    if (frameDelta > 0.25) frameDelta = 0.25;
+
+    // Play time tracks real elapsed time, not simulated steps, so it stays
+    // accurate at any speed multiplier or refresh rate.
+    if ([GameState.PLAYING, GameState.BOSS_FIGHT, GameState.BOSS_CUTSCENE].includes(state.current)) {
+        state.totalPlaySeconds += frameDelta;
+    }
+
+    accumulator += frameDelta * state.gameSpeed;
+    let steps = 0;
+    while (accumulator >= STEP_SECONDS && steps < MAX_STEPS_PER_FRAME) {
+        update();
+        accumulator -= STEP_SECONDS;
+        steps++;
+    }
+    if (steps === MAX_STEPS_PER_FRAME) accumulator = 0; // drop backlog rather than spiral
+
+    draw();
 }
 
 function openShipSelection(context, startAtWave = 1) {
@@ -1643,6 +1678,8 @@ function bindGameEvents() {
     const joystickPositionSetting = document.getElementById('joystick-position-setting');
     const joystickPositionSlider = document.getElementById('joystick-position');
     const joystickPositionVal = document.getElementById('joystick-position-val');
+    const gameSpeedSlider = document.getElementById('setting-game-speed');
+    const gameSpeedVal = document.getElementById('game-speed-val');
     const posLeftRadio = document.getElementById('nova-pos-left');
     const posRightRadio = document.getElementById('nova-pos-right');
     const dragControlRadio = document.getElementById('control-drag');
@@ -1728,6 +1765,29 @@ function bindGameEvents() {
         const val = parseFloat(e.target.value);
         sound.setVolume(val);
         if (volumeVal) volumeVal.textContent = `${Math.round(val * 100)}%`;
+    });
+
+    const formatGameSpeed = (speed) => `${speed % 1 === 0 ? speed : speed.toFixed(2)}x`;
+    const GAME_SPEED_MIN = 0.25;
+    const GAME_SPEED_MAX = 4;
+    const updateGameSpeed = (speed) => {
+        const clamped = Math.max(GAME_SPEED_MIN, Math.min(GAME_SPEED_MAX, speed));
+        state.gameSpeed = clamped;
+        if (gameSpeedVal) gameSpeedVal.textContent = formatGameSpeed(clamped);
+        if (gameSpeedSlider && Number(gameSpeedSlider.value) !== clamped) {
+            gameSpeedSlider.value = String(clamped);
+        }
+        updateHud();
+        localStorage.setItem('neon_invaders_game_speed', String(clamped));
+    };
+    const savedGameSpeed = Number(localStorage.getItem('neon_invaders_game_speed'));
+    const initialGameSpeed = Number.isFinite(savedGameSpeed) && savedGameSpeed >= GAME_SPEED_MIN && savedGameSpeed <= GAME_SPEED_MAX
+        ? savedGameSpeed
+        : 1.0;
+    if (gameSpeedSlider) gameSpeedSlider.value = String(initialGameSpeed);
+    updateGameSpeed(initialGameSpeed);
+    gameSpeedSlider?.addEventListener('input', (e) => {
+        updateGameSpeed(parseFloat(e.target.value));
     });
 
     const updateControlHeight = (height) => {
