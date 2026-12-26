@@ -109,6 +109,24 @@ export default class Invader {
         this.shootCooldown = Math.floor(Math.random() * baseCooldown) + baseCooldown;
     }
 
+    // Tracker-style steering used by Ruche-spawned drones. The drone keeps
+    // its own type/HP/speedY; speedY doubles as its homing speed.
+    steerTowardsPlayer(slowFactor) {
+        const homingSpeed = this.speedY || 0;
+        if (this.angle === undefined) this.angle = Math.PI / 2;
+        if (!state.player) {
+            this.y += homingSpeed * slowFactor;
+            return;
+        }
+        const targetAngle = Math.atan2(state.player.y - this.y, state.player.x - this.x);
+        let diff = targetAngle - this.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.angle += Math.sign(diff) * Math.min(Math.abs(diff), 0.035);
+        this.x += Math.cos(this.angle) * homingSpeed * slowFactor;
+        this.y += Math.sin(this.angle) * homingSpeed * slowFactor;
+    }
+
     update() {
         const slowFactor = state.player ? (1 - state.player.slowAura) : 1;
         const effectiveSpeedY = this.speedY * slowFactor;
@@ -131,7 +149,7 @@ export default class Invader {
                 }
             }
         } else if (this.type === 'tank' || this.type === 'battery') {
-            this.y += effectiveSpeedY;
+            if (!this.homing) this.y += effectiveSpeedY;
             if (this.type === 'battery') {
                 this.pulse += 0.1;
             }
@@ -161,7 +179,7 @@ export default class Invader {
                 sound.playAbility();
             }
         } else if (this.type === 'healer') {
-            this.y += effectiveSpeedY;
+            if (!this.homing) this.y += effectiveSpeedY;
             this.healCooldown--;
             if (this.healCooldown <= 0) {
                 this.healCooldown = 200;
@@ -177,8 +195,14 @@ export default class Invader {
                 }
                 if (healedAny) sound.playAbility();
             }
-        } else if (this.type === 'tracker') {
-            const isOnlyEnemy = state.invaders.length === 1 && state.trackerQueue.length === 0 && !state.waveSpawning;
+            if (this.homing) this.steerTowardsPlayer(slowFactor);
+        } else if (this.type === 'tracker' || this.homing) {
+            // Ruche drones keep their own type/HP, but steer like a tracker.
+            // Their tuned speedY is their homing speed (phase 3 boosts it too).
+            const trackSpeed = this.type === 'tracker' ? this.speed : (this.speedY || 0);
+            if (this.angle === undefined) this.angle = Math.PI / 2;
+            const isOnlyEnemy = this.type === 'tracker'
+                && state.invaders.length === 1 && state.trackerQueue.length === 0 && !state.waveSpawning;
             
             if (isOnlyEnemy && state.player && !this.retreating) {
                 this.retreatTimer++;
@@ -186,11 +210,11 @@ export default class Invader {
                     this.retreating = true;
                     sound.playAbility();
                 }
-            } else if (!isOnlyEnemy) {
+            } else if (this.type === 'tracker' && !isOnlyEnemy) {
                 this.retreatTimer = 0;
             }
 
-            if (this.retreating) {
+            if (this.type === 'tracker' && this.retreating) {
                 this.angle = -Math.PI / 2;
                 this.y -= this.speed * 2.5;
                 if (Math.random() < 0.5) {
@@ -211,20 +235,20 @@ export default class Invader {
                 while (diff < -Math.PI) diff += Math.PI * 2;
                 
                 this.angle += Math.sign(diff) * Math.min(Math.abs(diff), 0.035);
-                this.x += Math.cos(this.angle) * this.speed * slowFactor;
-                this.y += Math.sin(this.angle) * this.speed * slowFactor;
+                this.x += Math.cos(this.angle) * trackSpeed * slowFactor;
+                this.y += Math.sin(this.angle) * trackSpeed * slowFactor;
                 
-                if (Math.random() < 0.25) {
+                if (this.type === 'tracker' && Math.random() < 0.25) {
                     createParticles(this.x, this.y, '#ff4400', 1);
                 }
             } else {
-                this.y += this.speed * slowFactor;
+                this.y += trackSpeed * slowFactor;
             }
         } else {
             this.y += effectiveSpeedY;
         }
 
-        if (this.type !== 'tracker') {
+        if (this.type !== 'tracker' && !this.homing) {
             this.wobble += this.wobbleSpeed;
             const amp = (this.type === 'mini_drone' ? 36 : 18);
             this.x = this.baseX + Math.sin(this.wobble) * amp;
@@ -234,10 +258,10 @@ export default class Invader {
         const maxX = state.width - this.radius - 6;
         if (this.x < minX) {
             this.x = minX;
-            if (this.type !== 'tracker') this.baseX = minX + (this.type === 'mini_drone' ? 36 : 18);
+            if (this.type !== 'tracker' && !this.homing) this.baseX = minX + (this.type === 'mini_drone' ? 36 : 18);
         } else if (this.x > maxX) {
             this.x = maxX;
-            if (this.type !== 'tracker') this.baseX = maxX - (this.type === 'mini_drone' ? 36 : 18);
+            if (this.type !== 'tracker' && !this.homing) this.baseX = maxX - (this.type === 'mini_drone' ? 36 : 18);
         }
 
         if (this.type !== 'mini_drone' && this.type !== 'tracker' && this.type !== 'battery') {
