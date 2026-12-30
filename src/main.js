@@ -28,6 +28,10 @@ let joystickTouchId = null;
 let startupTarget = null;
 let startupCheckpoints = [];
 let startupBossRewardActive = false;
+let helpReturnToPause = false;
+let helpPreferredDevice = 'desktop';
+let tutorialHintTimer = null;
+let seenTutorialHintsCache = null;
 
 const TOP_RUNS_KEY = 'neon_invaders_top_runs';
 const BOSS_DEFEATED_KEY = 'neon_invaders_boss_defeated';
@@ -36,6 +40,8 @@ const CADRAN_DEFEATED_KEY = 'neon_invaders_cadran_defeated';
 const RUCHE_DEFEATED_KEY = 'neon_invaders_ruche_defeated';
 const UNLOCKED_SHIPS_KEY = 'neon_invaders_unlocked_ships';
 const SELECTED_SHIP_KEY = 'neon_invaders_selected_ship';
+const HELP_BUTTON_STORAGE_KEY = 'neon_invaders_show_help_button';
+const TUTORIAL_HINTS_KEY = 'neon_invaders_tutorial_hints_v1';
 let shipSelectionContext = 'start';
 let startWaveSelection = 1;
 
@@ -50,6 +56,7 @@ let startWaveSelection = 1;
 const OVERLAY_SCREEN_IDS = [
     'start-screen',
     'settings-screen',
+    'help-screen',
     'developer-screen',
     'pause-screen',
     'levelup-screen',
@@ -97,6 +104,229 @@ export function getVisibleScreenId() {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
     }) || null;
+}
+
+/* ==============================================================
+   HELP / MISSION BRIEFING
+   The main-menu and pause entry buttons share one persisted
+   visibility preference. Settings is intentionally always able to
+   bring them back, so hiding the shortcut can never strand a player.
+   ============================================================== */
+function readStorageValue(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function writeStorageValue(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* storage may be unavailable */ }
+}
+
+function removeStorageValue(key) {
+    try { localStorage.removeItem(key); } catch { /* storage may be unavailable */ }
+}
+
+export function isHelpButtonVisible() {
+    return readStorageValue(HELP_BUTTON_STORAGE_KEY) !== 'false';
+}
+
+export function applyHelpButtonVisibility(visible = isHelpButtonVisible()) {
+    const isVisible = Boolean(visible);
+    ['open-help-btn', 'pause-help-btn'].forEach((id) => {
+        document.getElementById(id)?.classList.toggle('hidden', !isVisible);
+    });
+
+    const setting = document.getElementById('show-help-button-setting');
+    if (setting) setting.checked = isVisible;
+
+    const status = document.getElementById('help-visibility-status');
+    if (status) {
+        status.textContent = isVisible
+            ? 'Le bouton Comment jouer est visible dans le menu principal et la pause.'
+            : 'Le bouton Comment jouer est masqué. Recochez cette option à tout moment pour le faire réapparaître immédiatement.';
+        status.classList.toggle('is-hidden', !isVisible);
+    }
+}
+
+export function setHelpButtonVisible(visible) {
+    const isVisible = Boolean(visible);
+    writeStorageValue(HELP_BUTTON_STORAGE_KEY, String(isVisible));
+    applyHelpButtonVisibility(isVisible);
+}
+
+function getSpecialLabel(shipType = state.player?.shipType || state.selectedShip) {
+    if (shipType === 'destrier') return 'LASER';
+    if (shipType === 'cadran') return 'BALAYAGE';
+    return 'NOVA';
+}
+
+function isCoarsePointer() {
+    try {
+        return typeof window.matchMedia === 'function'
+            && window.matchMedia('(pointer: coarse)').matches;
+    } catch {
+        return false;
+    }
+}
+
+function applyHelpDevicePanel(device) {
+    helpPreferredDevice = device === 'touch' ? 'touch' : 'desktop';
+    const isTouch = helpPreferredDevice === 'touch';
+    document.getElementById('help-controls-touch')?.classList.toggle('hidden', !isTouch);
+    document.getElementById('help-controls-desktop')?.classList.toggle('hidden', isTouch);
+    const touchBtn = document.getElementById('help-device-touch-btn');
+    const desktopBtn = document.getElementById('help-device-desktop-btn');
+    if (touchBtn) touchBtn.setAttribute('aria-pressed', String(isTouch));
+    if (desktopBtn) desktopBtn.setAttribute('aria-pressed', String(!isTouch));
+}
+
+function renderHelpControls() {
+    applyHelpDevicePanel(helpPreferredDevice);
+
+    const mode = state.touchControlMode === 'joystick' ? 'joystick' : 'drag';
+    const badge = document.getElementById('help-touch-mode-badge');
+    if (badge) badge.textContent = `Mode tactile actuel : ${mode === 'joystick' ? 'Joystick' : 'Glisser'}`;
+
+    const moveText = document.getElementById('help-touch-move-text');
+    if (moveText) {
+        moveText.textContent = mode === 'joystick'
+            ? 'Inclinez le pouce dans le cercle virtuel pour déplacer le vaisseau.'
+            : 'Glissez le doigt pour piloter. Le vaisseau suit le déplacement du doigt sans rester collé dessous.';
+    }
+
+    const specialLabel = getSpecialLabel();
+    const touchSpecialLabel = document.getElementById('help-touch-special-label');
+    if (touchSpecialLabel) touchSpecialLabel.textContent = specialLabel;
+    const previewNova = document.getElementById('help-preview-nova');
+    if (previewNova) previewNova.textContent = specialLabel;
+
+    const currentClass = document.getElementById('help-current-class');
+    if (currentClass) {
+        if (state.player) {
+            const def = getShipDef(state.player.shipType || state.selectedShip);
+            currentClass.textContent = `Classe actuelle : ${def.shortName} — ${def.ability}`;
+            currentClass.classList.remove('hidden');
+        } else {
+            currentClass.classList.add('hidden');
+        }
+    }
+
+    const closeBtn = document.getElementById('close-help-btn');
+    if (closeBtn) closeBtn.textContent = helpReturnToPause ? 'RETOUR À LA PAUSE' : 'RETOUR';
+}
+
+export function openHelpScreen(fromPause = false) {
+    helpReturnToPause = Boolean(fromPause || state.current === GameState.PAUSED);
+    helpPreferredDevice = isCoarsePointer() ? 'touch' : 'desktop';
+    renderHelpControls();
+    showScreen('help-screen');
+}
+
+export function closeHelpScreen() {
+    hideScreen('help-screen');
+    if (helpReturnToPause || state.current === GameState.PAUSED) {
+        updatePauseSummary();
+        showScreen('pause-screen');
+    } else {
+        showScreen('start-screen');
+    }
+}
+
+/* One-time, non-blocking coaching shown at the moment a mechanic matters. */
+function getSeenTutorialHints() {
+    if (seenTutorialHintsCache) return seenTutorialHintsCache;
+    try {
+        const parsed = JSON.parse(readStorageValue(TUTORIAL_HINTS_KEY) || '[]');
+        seenTutorialHintsCache = new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []);
+    } catch {
+        seenTutorialHintsCache = new Set();
+    }
+    return seenTutorialHintsCache;
+}
+
+function markTutorialHintSeen(id) {
+    const seen = getSeenTutorialHints();
+    seen.add(id);
+    writeStorageValue(TUTORIAL_HINTS_KEY, JSON.stringify([...seen]));
+}
+
+export function hideTutorialHint() {
+    document.getElementById('tutorial-hint')?.classList.add('hidden');
+    if (tutorialHintTimer) {
+        clearTimeout(tutorialHintTimer);
+        tutorialHintTimer = null;
+    }
+}
+
+export function showTutorialHint(id, icon, text, duration = 6500) {
+    const hint = document.getElementById('tutorial-hint');
+    if (!hint || getSeenTutorialHints().has(id)) return false;
+
+    markTutorialHintSeen(id);
+    const iconEl = document.getElementById('tutorial-hint-icon');
+    const textEl = document.getElementById('tutorial-hint-text');
+    if (iconEl) iconEl.textContent = icon;
+    if (textEl) textEl.textContent = text;
+    hint.classList.remove('hidden');
+
+    if (tutorialHintTimer) clearTimeout(tutorialHintTimer);
+    tutorialHintTimer = setTimeout(hideTutorialHint, duration);
+    return true;
+}
+
+export function resetTutorialHints() {
+    seenTutorialHintsCache = new Set();
+    removeStorageValue(TUTORIAL_HINTS_KEY);
+    hideTutorialHint();
+}
+
+function getMovementHintText() {
+    if (isCoarsePointer()) {
+        return state.touchControlMode === 'joystick'
+            ? 'Inclinez le joystick pour piloter. '
+            : 'Glissez pour piloter le vaisseau. ';
+    }
+    return 'Déplacez-vous avec les flèches, ZQSD/WASD ou la souris. ';
+}
+
+function maybeShowContextualTutorialHints() {
+    if (!state.player) return;
+
+    if (state.powerups?.some((powerup) => powerup.type === 'battery')) {
+        showTutorialHint(
+            'battery-spawn',
+            '⚡',
+            'Batterie violette repérée : touchez-la avec votre vaisseau pour charger le spécial.',
+            6000
+        );
+    }
+
+    if (state.powerups?.some((powerup) => powerup.type !== 'battery')) {
+        showTutorialHint(
+            'capsule',
+            '◎',
+            'Tirez dans la capsule ronde pour l’activer à distance.',
+            6000
+        );
+    }
+
+    if (state.warnings?.length > 0) {
+        showTutorialHint(
+            'tracker',
+            '▲',
+            'Traqueur en approche : il va vous poursuivre.',
+            5000
+        );
+    }
+
+    if (state.player.novaCharge >= 98) {
+        showTutorialHint(
+            'special-ready',
+            '⚡',
+            isCoarsePointer()
+                ? `Spécial prêt — touchez le gros bouton ${getSpecialLabel()} lumineux.`
+                : `Spécial prêt — ${getSpecialLabel()} : Espace, E ou clic droit.`,
+            6500
+        );
+    }
 }
 
 const SHIP_DEFS = [
@@ -376,6 +606,7 @@ export function returnToMainMenu() {
     state.trackerQueue = [];
 
     setPauseQuitConfirmVisible(false);
+    hideTutorialHint();
     document.getElementById('boss-health')?.classList.add('hidden');
     showScreen('start-screen');
     updateStartOptions();
@@ -404,6 +635,11 @@ window.addEventListener('keydown', (e) => {
         }
     }
     if (e.code === 'KeyP' || e.code === 'Escape') {
+        const helpScreen = document.getElementById('help-screen');
+        if (helpScreen && !helpScreen.classList.contains('hidden')) {
+            if (e.code === 'Escape') closeHelpScreen();
+            return;
+        }
         const settingsScreen = document.getElementById('settings-screen');
         if (settingsScreen && !settingsScreen.classList.contains('hidden')) {
             if (e.code === 'Escape') document.getElementById('close-settings-btn')?.click();
@@ -1310,6 +1546,7 @@ document.addEventListener('click', (event) => {
 export function endGame() {
     if (state.current === GameState.GAMEOVER) return;
     state.current = GameState.GAMEOVER;
+    hideTutorialHint();
     sound.playExplosion(true);
     saveTopRun();
     const isNewRecord = state.score > state.highScore && state.score > 0;
@@ -1379,6 +1616,7 @@ export function initGame(startAtWave = null) {
     updateHearts();
     
     hideAllScreens();
+    hideTutorialHint();
     setPauseQuitConfirmVisible(false);
     state.pausedFromState = null;
     document.getElementById('boss-health')?.classList.add('hidden');
@@ -1421,6 +1659,15 @@ export function startWave(waveNum) {
         banner.textContent = `VAGUE ${state.wave}`;
         banner.classList.add('active');
         setTimeout(() => banner.classList.remove('active'), 1800);
+    }
+
+    if (waveNum === 1 && !state.developerMode) {
+        showTutorialHint(
+            'started',
+            '✥',
+            `${getMovementHintText()}Le tir est automatique — empêchez tout ennemi de franchir la ligne du bas.`,
+            8000
+        );
     }
 
     if (waveNum === 15) {
@@ -1507,6 +1754,10 @@ export function startWave(waveNum) {
    ============================================================== */
 function update() {
     if (state.current === GameState.GAMEOVER || state.current === GameState.MENU) return;
+
+    if (state.current === GameState.PLAYING || state.current === GameState.BOSS_FIGHT) {
+        maybeShowContextualTutorialHints();
+    }
     
     if (state.current === GameState.BOSS_FIGHT) {
         if (state.boss?.type === 'ensemble') updateEnsembleFight();
@@ -1733,6 +1984,11 @@ function update() {
                     sound.playPowerup();
                     createParticles(p.x, p.y, '#b042ff', 22);
                     state.player.novaCharge = Math.min(100, state.player.novaCharge + 33.34);
+                    if (state.player.novaCharge >= 98) {
+                        showTutorialHint('special-ready', '⚡', `Batterie récupérée : spécial ${getSpecialLabel()} prêt !`, 6500);
+                    } else {
+                        showTutorialHint('battery-picked-up', '⚡', 'Batterie récupérée : environ trois batteries remplissent la jauge du spécial.', 6000);
+                    }
                     updateHud();
                     state.powerups.splice(i, 1);
                     continue;
@@ -2121,6 +2377,11 @@ function bindGameEvents() {
     const openSettingsBtn = document.getElementById('open-settings-btn');
     const pauseSettingsBtn = document.getElementById('pause-settings-btn');
     const closeSettingsBtn = document.getElementById('close-settings-btn');
+    const openHelpBtn = document.getElementById('open-help-btn');
+    const pauseHelpBtn = document.getElementById('pause-help-btn');
+    const closeHelpBtn = document.getElementById('close-help-btn');
+    const helpOpenSettingsBtn = document.getElementById('help-open-settings-btn');
+    const showHelpButtonSetting = document.getElementById('show-help-button-setting');
     const volumeSlider = document.getElementById('setting-volume');
     const volumeVal = document.getElementById('volume-val');
     const controlHeightSlider = document.getElementById('control-height');
@@ -2151,6 +2412,7 @@ function bindGameEvents() {
         localStorage.setItem('neon_invaders_touch_control', mode);
         if (mode !== 'joystick') resetJoystick();
         updateSettingsPreview();
+        renderHelpControls();
     };
     updateControlMode(state.touchControlMode);
     openSettingsBtn?.addEventListener('click', () => {
@@ -2163,6 +2425,42 @@ function bindGameEvents() {
         sound.init();
         settingsReturnToPause = true;
         showScreen('settings-screen');
+    });
+
+    // Mission briefing entries. The Settings switch below can hide both
+    // shortcuts, while this same Settings screen can always restore them.
+    applyHelpButtonVisibility();
+    openHelpBtn?.addEventListener('click', () => {
+        sound.init();
+        openHelpScreen(false);
+    });
+    pauseHelpBtn?.addEventListener('click', () => {
+        sound.init();
+        openHelpScreen(true);
+    });
+    closeHelpBtn?.addEventListener('click', () => {
+        sound.init();
+        closeHelpScreen();
+    });
+    helpOpenSettingsBtn?.addEventListener('click', () => {
+        sound.init();
+        settingsReturnToPause = helpReturnToPause || state.current === GameState.PAUSED;
+        showScreen('settings-screen');
+    });
+    showHelpButtonSetting?.addEventListener('change', () => {
+        setHelpButtonVisible(showHelpButtonSetting.checked);
+    });
+    document.getElementById('help-device-desktop-btn')?.addEventListener('click', () => {
+        applyHelpDevicePanel('desktop');
+    });
+    document.getElementById('help-device-touch-btn')?.addEventListener('click', () => {
+        applyHelpDevicePanel('touch');
+    });
+    document.getElementById('reset-tutorial-hints-btn')?.addEventListener('click', () => {
+        sound.init();
+        resetTutorialHints();
+        const status = document.getElementById('help-reset-status');
+        if (status) status.textContent = 'Astuces réinitialisées : elles réapparaîtront aux moments utiles de votre prochaine partie.';
     });
 
     closeSettingsBtn?.addEventListener('click', () => {
@@ -2329,6 +2627,7 @@ function bindGameEvents() {
         updateJoystickPosition(0);
         if (posRightRadio) posRightRadio.checked = true;
         updateNovaPos('right');
+        setHelpButtonVisible(true);
         updateSettingsPreview();
     });
 
