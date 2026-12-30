@@ -1,6 +1,16 @@
 // src/entities/PowerUp.js
 import { state } from '../state.js';
 
+// Single source of truth for every pickup's look. The help menu previews
+// (src/help-sprites.js) force a type through the constructor, so the
+// colours/labels here are exactly what the briefing shows.
+const POWERUP_TYPES = {
+    triple: { color: '#00ffea', label: '3X' },
+    rapid: { color: '#ffea00', label: '⚡' },
+    shield: { color: '#00f0ff', label: '🛡' },
+    battery: { color: '#b042ff', label: '⚡' }
+};
+
 export default class PowerUp {
     constructor(x, y, forcedType = null) {
         this.x = x;
@@ -10,25 +20,21 @@ export default class PowerUp {
         this.life = 600;
         this.pulse = 0;
 
-        if (forcedType === 'battery') {
-            this.type = 'battery';
-            this.color = '#b042ff';
-            this.label = '⚡';
+        if (POWERUP_TYPES[forcedType]) {
+            this.type = forcedType;
+            this.color = POWERUP_TYPES[forcedType].color;
+            this.label = POWERUP_TYPES[forcedType].label;
         } else {
             const roll = Math.random();
             if (roll < 0.42) {
                 this.type = 'triple';
-                this.color = '#00ffea';
-                this.label = '3X';
             } else if (roll < 0.72) {
                 this.type = 'rapid';
-                this.color = '#ffea00';
-                this.label = '⚡';
             } else {
                 this.type = 'shield';
-                this.color = '#00f0ff';
-                this.label = '🛡';
             }
+            this.color = POWERUP_TYPES[this.type].color;
+            this.label = POWERUP_TYPES[this.type].label;
         }
     }
     

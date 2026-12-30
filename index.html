@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js, version.json and
        sw.js on every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.6.0">
-  <link rel="stylesheet" href="style.css?v=1.6.0">
+  <meta name="game-version" content="1.7.0">
+  <link rel="stylesheet" href="style.css?v=1.7.0">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <meta name="mobile-web-app-capable" content="yes">
@@ -165,7 +165,7 @@
           <h2 class="stat-label">MEILLEURS RUNS</h2>
           <ol id="top-runs-list"></ol>
         </section>
-        <p id="menu-version" class="menu-footer">Version 1.6.0</p>
+        <p id="menu-version" class="menu-footer">Version 1.7.0</p>
       </div>
     </div>
 
@@ -267,11 +267,11 @@
             <ul>
               <li><span aria-hidden="true">♥</span> Ne laissez aucun envahisseur franchir la ligne du bas.</li>
               <li><span aria-hidden="true">✥</span> Le tir est automatique : concentrez-vous sur le pilotage.</li>
-              <li><span aria-hidden="true">⚡</span> Touchez les batteries violettes pour charger votre spécial.</li>
+              <li><canvas class="help-essentials-sprite" data-help-sprite="powerup" data-variant="battery" width="24" height="24" aria-hidden="true"></canvas> Touchez les batteries violettes pour charger votre spécial.</li>
             </ul>
             <div class="help-mission-diagram" aria-hidden="true">
-              <span class="help-diagram-enemy">▼</span>
-              <span class="help-diagram-ship">▲</span>
+              <span class="help-diagram-enemy"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="scout" width="40" height="40"></canvas></span>
+              <span class="help-diagram-ship"><canvas class="help-sprite" data-help-sprite="ship" data-variant="nova" width="40" height="40"></canvas></span>
               <span class="help-diagram-line"></span>
             </div>
           </section>
@@ -341,7 +341,7 @@
                 <p id="help-touch-mode-badge" class="help-mode-badge">Mode tactile actuel : Glisser</p>
                 <div class="help-preview-stage" aria-hidden="true">
                   <div class="help-preview-line"></div>
-                  <div class="help-preview-ship">▲</div>
+                  <div class="help-preview-ship"><canvas class="help-sprite" data-help-sprite="ship" data-variant="nova" width="48" height="48"></canvas></div>
                   <div class="preview-joystick help-preview-joystick"><span></span></div>
                   <div class="preview-drag help-preview-drag">← Glisser →</div>
                   <div id="help-preview-nova" class="preview-nova help-preview-nova">NOVA</div>
@@ -375,28 +375,28 @@
             <summary><span class="help-section-number">03</span> Combat et bonus</summary>
             <div class="help-section-body">
               <div class="help-row">
-                <span class="help-row-icon" aria-hidden="true">▲</span>
+                <span class="help-row-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="ship" data-variant="nova" width="44" height="44"></canvas></span>
                 <div>
                   <h3>Le tir est automatique</h3>
                   <p>Vous contrôlez uniquement la position du vaisseau. Placez-vous sur une ligne de tir sûre et interceptez les tirs ennemis en tirant dedans.</p>
                 </div>
               </div>
               <div class="help-row">
-                <span class="help-row-icon help-icon-capsule" aria-hidden="true">3X</span>
+                <span class="help-row-icon help-icon-capsules" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="powerup" data-variant="triple" width="36" height="36"></canvas><canvas class="help-sprite" data-help-sprite="powerup" data-variant="rapid" width="36" height="36"></canvas><canvas class="help-sprite" data-help-sprite="powerup" data-variant="shield" width="36" height="36"></canvas></span>
                 <div>
                   <h3>Tirez dans les capsules rondes</h3>
                   <p>Activez-les à distance, sans les toucher : <strong>3X</strong> pour des salves élargies, <strong>⚡</strong> pour une cadence temporairement rapide, ou <strong>bouclier</strong> pour absorber un impact. Avec Cadran, le mode 3X active aussi le canon rotatif.</p>
                 </div>
               </div>
               <div class="help-row">
-                <span class="help-row-icon help-icon-battery" aria-hidden="true"><span class="help-battery-glyph"><span></span><span></span><span></span></span></span>
+                <span class="help-row-icon help-icon-battery" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="powerup" data-variant="battery" width="44" height="44"></canvas></span>
                 <div>
                   <h3>Touchez les batteries violettes</h3>
                   <p>Le porteur violet laisse tomber une batterie rectangulaire. Contrairement aux capsules, elle ne s’active pas au tir : touchez-la avec le vaisseau. Environ trois batteries remplissent la jauge du spécial.</p>
                 </div>
               </div>
               <div class="help-row">
-                <span class="help-row-icon" aria-hidden="true">◎</span>
+                <span class="help-row-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="tank" width="44" height="44"></canvas></span>
                 <div>
                   <h3>Boucliers ennemis</h3>
                   <p>Un anneau cyan autour d’un tank ou d’un porteur de batterie le rend invulnérable aux tirs ordinaires. Changez de cible ou attendez qu’il disparaisse.</p>
@@ -418,39 +418,43 @@
               <p class="help-section-intro">Les nouveaux types apparaissent progressivement. Reconnaissez leur forme autant que leur couleur.</p>
               <ul class="help-threat-grid">
                 <li>
-                  <span class="help-threat-icon" style="color:#00e5ff" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 6 L34 32 L20 25 L6 32 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="scout" width="52" height="52"></canvas></span>
                   <span><strong>Éclaireur</strong><small>Envahisseur de base.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#00ffea" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 4 L31 31 L20 24 L9 31 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="dart" width="52" height="52"></canvas></span>
                   <span><strong>Dart</strong><small>Se déplace par bonds rapides.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#ff9900" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="7" y="11" width="26" height="20"/><circle cx="20" cy="21" r="5"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="tank" width="52" height="52"></canvas></span>
                   <span><strong>Tank</strong><small>Très résistant; bouclier cyan temporaire.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#33ff55" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 5 L35 20 L20 35 L5 20 Z"/><path d="M20 13 L27 20 L20 27 L13 20 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="splitter" width="52" height="52"></canvas></span>
                   <span><strong>Splitter</strong><small>Se divise en deux mini-drones.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#ff00aa" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 6 L28 6 L35 17 L28 34 L12 34 L5 17 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="mini_drone" width="52" height="52"></canvas></span>
+                  <span><strong>Mini-drone</strong><small>Enfant du Splitter : petit, rapide, fonce droit vers le bas.</small></span>
+                </li>
+                <li>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="disruptor" width="52" height="52"></canvas></span>
                   <span><strong>Perturbateur</strong><small>Tirs rosés EMP : vaisseau et cadence ralentis.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#b042ff" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M8 14 A12 12 0 0 1 32 14 L32 32 L20 26 L8 32 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="phantom" width="52" height="52"></canvas></span>
                   <span><strong>Fantôme</strong><small>Se téléporte latéralement.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#ffff33" aria-hidden="true"><svg viewBox="0 0 40 40" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M17 5 H23 V17 H35 V23 H23 V35 H17 V23 H5 V17 H17 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="healer" width="52" height="52"></canvas></span>
                   <span><strong>Soigneur</strong><small>Répare les alliés proches.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#ff3300" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 35 L8 10 L20 17 L32 10 Z"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="tracker" width="52" height="52"></canvas></span>
                   <span><strong>Traqueur</strong><small>Vous poursuit; triangles d’alerte aux bords.</small></span>
                 </li>
                 <li>
-                  <span class="help-threat-icon" style="color:#d580ff" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 7 L15 13 V29 L8 35 Z M32 7 L25 13 V29 L32 35 Z"/><rect x="14" y="13" width="12" height="18" fill="rgba(176,66,255,.75)"/></svg></span>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="battery" width="52" height="52"></canvas></span>
                   <span><strong>Porteur de batterie</strong><small>Laisse une batterie à ramasser.</small></span>
                 </li>
               </ul>
@@ -462,15 +466,15 @@
             <div class="help-section-body">
               <div class="help-ship-list">
                 <div class="ship-card help-ship-card" style="--ship-accent:#00f0ff">
-                  <span class="ship-card-icon" aria-hidden="true">✦</span>
+                  <span class="ship-card-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="ship" data-variant="nova" width="52" height="52"></canvas></span>
                   <span class="ship-card-info"><span class="ship-card-name">Classe : Nova</span><span class="ship-card-desc" style="display:block">Cadence rapide et équilibrée, idéale pour apprendre.</span><span class="ship-card-ability" style="display:block">Spécial NOVA : efface les tirs ennemis et frappe une zone.</span></span>
                 </div>
                 <div class="ship-card help-ship-card" style="--ship-accent:#ff007f">
-                  <span class="ship-card-icon" aria-hidden="true">♞</span>
+                  <span class="ship-card-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="ship" data-variant="destrier" width="52" height="52"></canvas></span>
                   <span class="ship-card-info"><span class="ship-card-name">Classe : Destrier</span><span class="ship-card-desc" style="display:block">Cadence plus lente, tirs jumeaux puissants. Débloquée après le boss de la vague 15.</span><span class="ship-card-ability" style="display:block">Spécial LASER : faisceau continu vers le haut.</span></span>
                 </div>
                 <div class="ship-card help-ship-card" style="--ship-accent:#ffea00">
-                  <span class="ship-card-icon" aria-hidden="true">🕐</span>
+                  <span class="ship-card-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="ship" data-variant="cadran" width="52" height="52"></canvas></span>
                   <span class="ship-card-info"><span class="ship-card-name">Classe : Cadran</span><span class="ship-card-desc" style="display:block">Double aiguille avant/arrière et canon rotatif en mode 3X. Débloquée après Cadran, vague 45.</span><span class="ship-card-ability" style="display:block">Spécial BALAYAGE : faisceau tournant autour du vaisseau.</span></span>
                 </div>
               </div>

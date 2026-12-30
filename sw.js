@@ -1,7 +1,7 @@
 // Nova Breach offline app shell and update worker.
 // Bump CACHE_VERSION with every game release so a new precache is installed.
 const CACHE_PREFIX = 'nova-breach-';
-const CACHE_VERSION = '1.6.0';
+const CACHE_VERSION = '1.7.0';
 const CACHE_NAME = `${CACHE_PREFIX}v${CACHE_VERSION}`;
 const SKIP_WAITING_MESSAGE = 'nova-breach:skip-waiting';
 
@@ -33,6 +33,7 @@ const APP_SHELL = [
     './src/entities/Invader.js',
     './src/entities/Player.js',
     './src/entities/PowerUp.js',
+    './src/help-sprites.js',
     './src/fx/Particle.js',
     './src/fx/Shockwave.js'
 ];
