@@ -21,7 +21,7 @@ function isOnMainMenu() {
     if (state.current !== GameState.MENU) return false;
     const startScreen = document.getElementById('start-screen');
     if (!startScreen || startScreen.classList.contains('hidden')) return false;
-    const overlays = ['settings-screen', 'developer-screen', 'pregame-screen', 'pause-screen', 'levelup-screen', 'gameover-screen', 'victory-screen'];
+    const overlays = ['settings-screen', 'help-screen', 'developer-screen', 'pregame-screen', 'pause-screen', 'levelup-screen', 'gameover-screen', 'victory-screen'];
     return overlays.every((id) => document.getElementById(id)?.classList.contains('hidden'));
 }
 
