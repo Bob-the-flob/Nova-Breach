@@ -13,6 +13,7 @@ import { startCadranFight, updateCadranFight, drawCadranBoss, startCadranVictory
 import { startRucheFight, updateRucheFight, drawRucheBoss, startRucheVictoryCutscene, updateRucheVictoryCutscene, handleRucheCellDeath } from './bosses/Ruche.js';
 import { startUpdateChecks, checkForUpdate } from './update.js';
 import { initInstallButton } from './pwa.js';
+import { startHelpSprites, stopHelpSprites } from './help-sprites.js';
 import { GAME_VERSION } from './version.js';
 
 /* ==============================================================
@@ -69,6 +70,7 @@ let lastFocusedElement = null;
 export function hideScreen(id) {
     const el = document.getElementById(id);
     if (!el) return;
+    if (id === 'help-screen') stopHelpSprites();
     el.classList.add('hidden');
     try { el.inert = true; } catch { /* older engines: visibility still applies */ }
 }
@@ -218,6 +220,9 @@ export function openHelpScreen(fromPause = false) {
     helpPreferredDevice = isCoarsePointer() ? 'touch' : 'desktop';
     renderHelpControls();
     showScreen('help-screen');
+    // Paint the real in-game sprites (batteries, enemies, ships…) into the
+    // briefing canvases and keep them animating while the screen is open.
+    startHelpSprites(document.getElementById('help-screen'));
 }
 
 export function closeHelpScreen() {
@@ -2441,6 +2446,12 @@ function bindGameEvents() {
     closeHelpBtn?.addEventListener('click', () => {
         sound.init();
         closeHelpScreen();
+    });
+    // Several briefing sections start collapsed, so their canvases measure
+    // zero until opened: rebuild the previews when a section toggles.
+    const helpScreenEl = document.getElementById('help-screen');
+    helpScreenEl?.querySelectorAll?.('details.help-section')?.forEach((section) => {
+        section.addEventListener?.('toggle', () => startHelpSprites(helpScreenEl));
     });
     helpOpenSettingsBtn?.addEventListener('click', () => {
         sound.init();
