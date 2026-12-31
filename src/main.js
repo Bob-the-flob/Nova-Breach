@@ -194,22 +194,13 @@ function renderHelpControls() {
             : 'Glissez le doigt pour piloter. Le vaisseau suit le déplacement du doigt sans rester collé dessous.';
     }
 
-    const specialLabel = getSpecialLabel();
+    // The control example stays on the Nova class so the guide never
+    // advertises classes the player has not unlocked yet.
+    const specialLabel = 'NOVA';
     const touchSpecialLabel = document.getElementById('help-touch-special-label');
     if (touchSpecialLabel) touchSpecialLabel.textContent = specialLabel;
     const previewNova = document.getElementById('help-preview-nova');
     if (previewNova) previewNova.textContent = specialLabel;
-
-    const currentClass = document.getElementById('help-current-class');
-    if (currentClass) {
-        if (state.player) {
-            const def = getShipDef(state.player.shipType || state.selectedShip);
-            currentClass.textContent = `Classe actuelle : ${def.shortName} — ${def.ability}`;
-            currentClass.classList.remove('hidden');
-        } else {
-            currentClass.classList.add('hidden');
-        }
-    }
 
     const closeBtn = document.getElementById('close-help-btn');
     if (closeBtn) closeBtn.textContent = helpReturnToPause ? 'RETOUR À LA PAUSE' : 'RETOUR';
