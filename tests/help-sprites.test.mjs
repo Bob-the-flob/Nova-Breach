@@ -144,12 +144,13 @@ test('the briefing shows live previews instead of hand-drawn look-alikes', async
         'enemy:phantom',
         'enemy:healer',
         'enemy:tracker',
-        'enemy:battery',
-        'ship:destrier',
-        'ship:cadran'
+        'enemy:battery'
     ]) {
         assert.ok(variants.includes(expected), `missing live preview ${expected}`);
     }
+    // The briefing only previews the starter Nova ship: later classes stay hidden.
+    assert.equal(variants.includes('ship:destrier'), false, 'no Destrier preview in the spoiler-free briefing');
+    assert.equal(variants.includes('ship:cadran'), false, 'no Cadran preview in the spoiler-free briefing');
     assert.equal(helpScreen.includes('<svg'), false, 'no inline SVG stand-ins in the briefing');
     assert.equal(helpScreen.includes('help-battery-glyph'), false, 'no CSS battery glyph in the briefing');
 });
