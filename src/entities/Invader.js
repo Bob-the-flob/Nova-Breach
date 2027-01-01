@@ -2,6 +2,7 @@
 import { state } from '../state.js';
 import { sound } from '../audio.js';
 import Bullet from './Bullet.js';
+import { aimAtTarget, snapToOctant } from '../aim.js';
 import { createParticles, updateHud } from '../main.js';
 
 export default class Invader {
@@ -267,18 +268,12 @@ export default class Invader {
         if (this.type !== 'mini_drone' && this.type !== 'tracker' && this.type !== 'battery') {
             this.shootCooldown--;
             if (this.shootCooldown <= 0 && this.y > 60 && this.y < state.height - 100) {
-                const aimChance = {
-                    disruptor: 1.0,
-                    healer: 0.0,
-                    scout: 0.15,
-                    tank: 0.25,
-                    splitter: 0.20,
-                    dart: 0.45,
-                    phantom: 0.50
-                }[this.type] || 0;
-                const angle = Math.random() < aimChance
-                    ? Math.atan2(state.player.y - this.y, state.player.x - this.x)
-                    : Math.PI / 2;
+                // Every shooting enemy always fires towards the player's octant
+                // (nearest of the 8 compass directions). The Perturbateur is the
+                // exception: its EMP bullets always fly straight at the player.
+                const angle = this.type === 'disruptor'
+                    ? aimAtTarget(this.x, this.y, state.player.x, state.player.y)
+                    : snapToOctant(state.player.x - this.x, state.player.y - this.y);
 
                 if (this.type === 'disruptor') {
                     state.enemyBullets.push(new Bullet(this.x, this.y, angle, '#ff00aa', true, true));
