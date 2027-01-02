@@ -143,6 +143,7 @@ test('the briefing shows live previews instead of hand-drawn look-alikes', async
         'enemy:disruptor',
         'enemy:phantom',
         'enemy:healer',
+        'enemy:sapeur',
         'enemy:tracker',
         'enemy:battery'
     ]) {

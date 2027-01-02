@@ -6,8 +6,8 @@
   <title>Neon Invaders : Cyber Defender</title>
   <!-- Bump the version below together with src/version.js, version.json and
        sw.js on every release so returning players automatically get the update. -->
-  <meta name="game-version" content="1.8.0">
-  <link rel="stylesheet" href="style.css?v=1.8.0">
+  <meta name="game-version" content="1.9.0">
+  <link rel="stylesheet" href="style.css?v=1.9.0">
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#111033">
   <meta name="mobile-web-app-capable" content="yes">
@@ -165,7 +165,7 @@
           <h2 class="stat-label">MEILLEURS RUNS</h2>
           <ol id="top-runs-list"></ol>
         </section>
-        <p id="menu-version" class="menu-footer">Version 1.8.0</p>
+        <p id="menu-version" class="menu-footer">Version 1.9.0</p>
       </div>
     </div>
 
@@ -397,7 +397,7 @@
                 <span class="help-row-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="tank" width="44" height="44"></canvas></span>
                 <div>
                   <h3>Boucliers ennemis</h3>
-                  <p>Un anneau cyan autour d’un tank ou d’un porteur de batterie le rend invulnérable aux tirs ordinaires. Changez de cible ou attendez qu’il disparaisse.</p>
+                  <p>Un anneau cyan autour d’un tank, d’un porteur de batterie ou d’un allié protégé par un Sapeur le rend invulnérable aux tirs ordinaires. Changez de cible, attendez qu’il disparaisse, ou détruisez le Sapeur.</p>
                 </div>
               </div>
               <div class="help-row">
@@ -446,6 +446,10 @@
                 <li>
                   <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="healer" width="52" height="52"></canvas></span>
                   <span><strong>Soigneur</strong><small>Répare les alliés proches.</small></span>
+                </li>
+                <li>
+                  <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="sapeur" width="52" height="52"></canvas></span>
+                  <span><strong>Sapeur</strong><small>Bouclier cyan en alternance entre les deux alliés les plus proches.</small></span>
                 </li>
                 <li>
                   <span class="help-threat-icon" aria-hidden="true"><canvas class="help-sprite" data-help-sprite="enemy" data-variant="tracker" width="52" height="52"></canvas></span>

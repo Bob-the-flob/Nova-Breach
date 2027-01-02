@@ -36,7 +36,7 @@ test('elite rolls begin at wave 5 and use a chance inside the requested band', (
 });
 
 test('every enemy type keeps its color and receives the elite stat multipliers', () => {
-    for (const type of ['scout', 'dart', 'tank', 'splitter', 'mini_drone', 'disruptor', 'phantom', 'healer', 'tracker', 'battery']) {
+    for (const type of ['scout', 'dart', 'tank', 'splitter', 'mini_drone', 'disruptor', 'phantom', 'healer', 'sapeur', 'tracker', 'battery']) {
         const normal = new Invader(400, 200, type, 10);
         const elite = new Invader(400, 200, type, 10, true);
         assert.equal(elite.elite, true, type);
