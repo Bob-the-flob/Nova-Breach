@@ -14,6 +14,7 @@ import { startRucheFight, updateRucheFight, drawRucheBoss, startRucheVictoryCuts
 import { startUpdateChecks, checkForUpdate } from './update.js';
 import { initInstallButton } from './pwa.js';
 import { startHelpSprites, stopHelpSprites } from './help-sprites.js';
+import { rollElite } from './elite.js';
 import { GAME_VERSION } from './version.js';
 
 /* ==============================================================
@@ -867,6 +868,16 @@ export function pointNearSegment(px, py, ax, ay, bx, by, radius) {
     return Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) <= radius;
 }
 
+// A destroyed splitter bursts into two mini drones. Elite splitters pass
+// their elite status on; normal splitters always produce normal mini drones.
+export function spawnSplitterDrones(invader) {
+    const elite = invader.elite === true;
+    const drone1 = new Invader(invader.x - 16, invader.y, 'mini_drone', state.wave, elite);
+    const drone2 = new Invader(invader.x + 16, invader.y, 'mini_drone', state.wave, elite);
+    state.invaders.push(drone1, drone2);
+    return [drone1, drone2];
+}
+
 // Class: Cadran's Sweep. Runs once per frame while sweepTimer is active
 // (dispatched from applyPlayerLaserDamage, like every boss fight does):
 // enemy bullets touching the beam are cleared, invaders and bosses take
@@ -922,12 +933,7 @@ export function applyPlayerSweepDamage() {
         } else if (Math.random() < 0.18) {
             state.powerups.push(new PowerUp(invader.x, invader.y));
         }
-        if (invader.type === 'splitter') {
-            state.invaders.push(
-                new Invader(invader.x - 16, invader.y, 'mini_drone', state.wave),
-                new Invader(invader.x + 16, invader.y, 'mini_drone', state.wave)
-            );
-        }
+        if (invader.type === 'splitter') spawnSplitterDrones(invader);
         state.invaders.splice(i, 1);
     }
 
@@ -1027,12 +1033,7 @@ export function applyPlayerLaserDamage() {
         } else if (Math.random() < 0.18) {
             state.powerups.push(new PowerUp(invader.x, invader.y));
         }
-        if (invader.type === 'splitter') {
-            state.invaders.push(
-                new Invader(invader.x - 16, invader.y, 'mini_drone', state.wave),
-                new Invader(invader.x + 16, invader.y, 'mini_drone', state.wave)
-            );
-        }
+        if (invader.type === 'splitter') spawnSplitterDrones(invader);
         state.invaders.splice(i, 1);
     }
 
@@ -1704,7 +1705,7 @@ export function startWave(waveNum) {
             }
             const x = startX + c * colSpacing;
             const y = -60 - r * 55;
-            state.invaders.push(new Invader(x, y, type, state.wave));
+            state.invaders.push(new Invader(x, y, type, state.wave, rollElite(state.wave)));
         }
     }
 
@@ -1723,7 +1724,7 @@ export function startWave(waveNum) {
         for (let b = 0; b < Math.min(batteryCount, candidateIndices.length); b++) {
             const targetIdx = candidateIndices[b];
             const oldInv = state.invaders[targetIdx];
-            state.invaders[targetIdx] = new Invader(oldInv.baseX, oldInv.y, 'battery', state.wave);
+            state.invaders[targetIdx] = new Invader(oldInv.baseX, oldInv.y, 'battery', state.wave, rollElite(state.wave));
         }
     }
     
@@ -1814,7 +1815,7 @@ function update() {
                 state.warnings.push({ x: tq.x, life: 120, maxLife: 120 });
             }
             if (tq.timer <= 0) {
-                state.invaders.push(new Invader(tq.x, -20, 'tracker', state.wave));
+                state.invaders.push(new Invader(tq.x, -20, 'tracker', state.wave, rollElite(state.wave)));
                 state.trackerQueue.splice(i, 1);
             }
         }
@@ -1910,11 +1911,9 @@ function update() {
                         state.kills++;
                         
                         if (inv.type === 'splitter') {
-                            const drone1 = new Invader(inv.x - 16, inv.y, 'mini_drone', state.wave);
-                            const drone2 = new Invader(inv.x + 16, inv.y, 'mini_drone', state.wave);
+                            const [drone1, drone2] = spawnSplitterDrones(inv);
                             drone1.wobble = 0;
                             drone2.wobble = Math.PI;
-                            state.invaders.push(drone1, drone2);
                         }
                         if (inv.type === 'battery') {
                             state.powerups.push(new PowerUp(inv.x, inv.y, 'battery'));
