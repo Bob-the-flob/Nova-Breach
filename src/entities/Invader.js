@@ -4,6 +4,7 @@ import { sound } from '../audio.js';
 import Bullet from './Bullet.js';
 import { aimAtTarget, snapToOctant } from '../aim.js';
 import { applyEliteBuff, ELITE_OUTLINE } from '../elite.js';
+import { isShieldProtected, updateSapeurShield } from '../sapeur.js';
 import { createParticles, updateHud } from '../main.js';
 
 export default class Invader {
@@ -87,6 +88,18 @@ export default class Invader {
                 this.points = 270;
                 this.healCooldown = 180;
                 break;
+            case 'sapeur':
+                // Shield Projector: slow white hexagon, HP 3 + 0.25×wave.
+                // Its shield logic lives in update() via sapeur.js; the
+                // switch timer (zeroed below) makes the first update()
+                // already shield the closest ally.
+                this.radius = 16;
+                this.maxHp = 3 + wave * 0.25;
+                this.speedY = baseDrop * 0.6;
+                this.color = '#ffffff';
+                this.points = 300;
+                this.pulse = Math.random() * Math.PI * 2;
+                break;
             case 'tracker':
                 this.radius = 16;
                 this.maxHp = 3 + Math.floor(wave * 0.25);
@@ -107,6 +120,14 @@ export default class Invader {
                 break;
         }
         this.hp = this.maxHp;
+        // Sapeur shield bookkeeping (only meaningful for sapeurs and their
+        // targets): every invader can hold projected shields, and every
+        // sapeur tracks the pair it detected plus its current holder.
+        this.projectedShieldSources = new Set();
+        this.projectedTarget = null;
+        this.lastShieldTarget = null;
+        this.shieldTargets = [];
+        this.shieldSwitchTimer = 0;
         this.elite = false;
         this.elitePulse = 0;
         if (elite === true) applyEliteBuff(this);
@@ -202,6 +223,14 @@ export default class Invader {
                 if (healedAny) sound.playAbility();
             }
             if (this.homing) this.steerTowardsPlayer(slowFactor);
+        } else if (this.type === 'sapeur') {
+            if (this.homing) {
+                this.steerTowardsPlayer(slowFactor);
+            } else {
+                this.y += effectiveSpeedY;
+            }
+            this.pulse += 0.08;
+            if (updateSapeurShield(this, state.invaders)) sound.playAbility();
         } else if (this.type === 'tracker' || this.homing) {
             // Ruche drones keep their own type/HP, but steer like a tracker.
             // Their tuned speedY is their homing speed (phase 3 boosts it too).
@@ -326,7 +355,7 @@ export default class Invader {
         state.ctx.fillStyle = 'rgba(15, 8, 28, 0.85)';
         state.ctx.lineWidth = 2.2;
         
-        if ((this.type === 'tank' || this.type === 'battery') && this.shieldActive) {
+        if (isShieldProtected(this)) {
             state.ctx.save();
             state.ctx.strokeStyle = '#00f0ff';
             state.ctx.lineWidth = 3;
@@ -430,6 +459,15 @@ export default class Invader {
                 state.ctx.lineTo(-r, w / 2);
                 state.ctx.lineTo(-r, -w / 2);
                 state.ctx.lineTo(-w / 2, -w / 2);
+            } else if (this.type === 'sapeur') {
+                const r = this.radius;
+                for (let i = 0; i < 6; i++) {
+                    const angle = (Math.PI / 3) * i - Math.PI / 2;
+                    const px = Math.cos(angle) * r;
+                    const py = Math.sin(angle) * r;
+                    if (i === 0) state.ctx.moveTo(px, py);
+                    else state.ctx.lineTo(px, py);
+                }
             } else if (this.type === 'tracker') {
                 state.ctx.save();
                 state.ctx.rotate(this.angle - Math.PI / 2);
@@ -448,6 +486,42 @@ export default class Invader {
             state.ctx.fill();
             state.ctx.stroke();
             this.strokeEliteOutline();
+
+            if (this.type === 'sapeur') {
+                // Gold antenna on the hexagon's top vertex, tipped with a
+                // pulsing beacon, plus a smaller gold hexagon inside.
+                const r = this.radius;
+                const tipGlow = 0.55 + 0.45 * Math.sin(this.pulse || 0);
+                state.ctx.save();
+                state.ctx.strokeStyle = '#ffd700';
+                state.ctx.shadowColor = '#ffd700';
+                state.ctx.lineWidth = 1.6;
+                state.ctx.shadowBlur = 6;
+                state.ctx.globalAlpha = 0.85;
+                state.ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                    const angle = (Math.PI / 3) * i - Math.PI / 2;
+                    const px = Math.cos(angle) * r * 0.55;
+                    const py = Math.sin(angle) * r * 0.55;
+                    if (i === 0) state.ctx.moveTo(px, py);
+                    else state.ctx.lineTo(px, py);
+                }
+                state.ctx.closePath();
+                state.ctx.stroke();
+                state.ctx.globalAlpha = 1;
+                state.ctx.lineWidth = 2.5;
+                state.ctx.shadowBlur = 8;
+                state.ctx.beginPath();
+                state.ctx.moveTo(0, -r + 2);
+                state.ctx.lineTo(0, -r - 9);
+                state.ctx.stroke();
+                state.ctx.fillStyle = '#ffd700';
+                state.ctx.shadowBlur = 12 * tipGlow;
+                state.ctx.beginPath();
+                state.ctx.arc(0, -r - 11, 3, 0, Math.PI * 2);
+                state.ctx.fill();
+                state.ctx.restore();
+            }
         }
 
         if (this.maxHp > 1) {

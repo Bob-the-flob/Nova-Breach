@@ -15,6 +15,7 @@ import { startUpdateChecks, checkForUpdate } from './update.js';
 import { initInstallButton } from './pwa.js';
 import { startHelpSprites, stopHelpSprites } from './help-sprites.js';
 import { rollElite } from './elite.js';
+import { SAPEUR_MIN_WAVE, isShieldProtected, releaseSapeurShield, sapeurCountForWave } from './sapeur.js';
 import { GAME_VERSION } from './version.js';
 
 /* ==============================================================
@@ -843,6 +844,7 @@ export function triggerNova() {
                 if (inv.type === 'battery') {
                     state.powerups.push(new PowerUp(inv.x, inv.y, 'battery'));
                 }
+                releaseSapeurShield(inv);
                 state.invaders.splice(i, 1);
                 state.kills++;
             }
@@ -934,6 +936,7 @@ export function applyPlayerSweepDamage() {
             state.powerups.push(new PowerUp(invader.x, invader.y));
         }
         if (invader.type === 'splitter') spawnSplitterDrones(invader);
+        releaseSapeurShield(invader);
         state.invaders.splice(i, 1);
     }
 
@@ -1034,6 +1037,7 @@ export function applyPlayerLaserDamage() {
             state.powerups.push(new PowerUp(invader.x, invader.y));
         }
         if (invader.type === 'splitter') spawnSplitterDrones(invader);
+        releaseSapeurShield(invader);
         state.invaders.splice(i, 1);
     }
 
@@ -1727,7 +1731,30 @@ export function startWave(waveNum) {
             state.invaders[targetIdx] = new Invader(oldInv.baseX, oldInv.y, 'battery', state.wave, rollElite(state.wave));
         }
     }
-    
+
+    // Sapeurs (Shield Projectors) from Wave 8: they replace formation slots
+    // (like the battery carriers above) so the wave size stays put, building
+    // up 1 → 2 → 3 → 4 every two waves and never exceeding 4 per wave.
+    // Converted after the battery carriers, and never overwriting one.
+    if (state.wave >= SAPEUR_MIN_WAVE) {
+        const candidateIndices = [];
+        for (let idx = 0; idx < state.invaders.length; idx++) {
+            if (state.invaders[idx].type !== 'battery') candidateIndices.push(idx);
+        }
+        candidateIndices.sort(() => Math.random() - 0.5);
+
+        const sapeurCount = Math.min(sapeurCountForWave(state.wave), candidateIndices.length);
+        for (let s = 0; s < sapeurCount; s++) {
+            const targetIdx = candidateIndices[s];
+            const oldInv = state.invaders[targetIdx];
+            const sapeur = new Invader(oldInv.baseX, oldInv.y, 'sapeur', state.wave, rollElite(state.wave));
+            // Stagger the first switch by up to a second so several sapeurs
+            // spawning together do not alternate (and blip) in lockstep.
+            sapeur.shieldSwitchTimer = Math.floor(Math.random() * 60);
+            state.invaders[targetIdx] = sapeur;
+        }
+    }
+
     let trackerCount = 0;
     if (state.wave >= 4) {
         if (state.wave < 30) {
@@ -1893,7 +1920,7 @@ function update() {
                 const inv = state.invaders[j];
                 const dist = Math.hypot(b.x - inv.x, b.y - inv.y);
                 if (dist < b.radius + inv.radius) {
-                    if ((inv.type === 'tank' || inv.type === 'battery') && inv.shieldActive) {
+                    if (isShieldProtected(inv)) {
                         state.bullets.splice(i, 1);
                         createParticles(b.x, b.y, '#00f0ff', 6);
                         sound.playBulletIntercept();
@@ -1920,6 +1947,7 @@ function update() {
                         } else if (Math.random() < 0.18) {
                             state.powerups.push(new PowerUp(inv.x, inv.y));
                         }
+                        releaseSapeurShield(inv);
                         state.invaders.splice(j, 1);
                     }
                     break;
@@ -1956,6 +1984,7 @@ function update() {
                 triggerBreachWarning();
                 triggerShake(10);
                 if (state.player) state.player.takeDamage();
+                releaseSapeurShield(inv);
                 state.invaders.splice(i, 1);
                 continue;
             }
@@ -1963,6 +1992,7 @@ function update() {
             if (distPlayer < inv.radius + state.player.radius) {
                 state.player.takeDamage();
                 createParticles(inv.x, inv.y, inv.color, 20);
+                releaseSapeurShield(inv);
                 state.invaders.splice(i, 1);
                 continue;
             }

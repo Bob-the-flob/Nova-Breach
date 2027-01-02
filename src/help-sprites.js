@@ -33,6 +33,7 @@ const ENEMY_EXTENTS = {
     disruptor: { width: 48, height: 58, cx: 0, cy: -4.5 },
     phantom: { width: 46, height: 56, cx: 0, cy: -4.5 },
     healer: { width: 80, height: 68, cx: 0, cy: 5.5 },
+    sapeur: { width: 72, height: 64, cx: 0, cy: -5 },
     tracker: { width: 48, height: 60, cx: 0, cy: -3 },
     battery: { width: 56, height: 62, cx: 0, cy: -5 }
 };

@@ -7,6 +7,7 @@ import Invader from '../entities/Invader.js';
 import PowerUp from '../entities/PowerUp.js';
 import Shockwave from '../fx/Shockwave.js';
 import { applyEliteBuff, rollElite } from '../elite.js';
+import { isShieldProtected, releaseSapeurShield } from '../sapeur.js';
 import { addScore, applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
 
 // --- Tuning constants (starting values) ---
@@ -559,6 +560,7 @@ function killRucheDroneAt(index, awardScore = true) {
     } else if (Math.random() < 0.18) {
         state.powerups.push(new PowerUp(inv.x, inv.y));
     }
+    releaseSapeurShield(inv);
     state.invaders.splice(index, 1);
 }
 
@@ -666,7 +668,7 @@ export function updateRucheFight() {
         for (let j = state.invaders.length - 1; j >= 0; j--) {
             const inv = state.invaders[j];
             if (Math.hypot(bullet.x - inv.x, bullet.y - inv.y) >= bullet.radius + inv.radius) continue;
-            if ((inv.type === 'battery') && inv.shieldActive) {
+            if (isShieldProtected(inv)) {
                 state.bullets.splice(i, 1);
                 createParticles(bullet.x, bullet.y, '#00f0ff', 6);
                 sound.playBulletIntercept();
@@ -765,12 +767,14 @@ export function updateRucheFight() {
         inv.update();
         if (state.height > 100 && inv.y > state.height + inv.radius + 10 && inv.y > 0) {
             createParticles(inv.x, state.height - 12, inv.color, 10);
+            releaseSapeurShield(inv);
             state.invaders.splice(i, 1);
             continue;
         }
         if (state.player && Math.hypot(inv.x - state.player.x, inv.y - state.player.y) < inv.radius + state.player.radius) {
             state.player.takeDamage();
             createParticles(inv.x, inv.y, inv.color, 20);
+            releaseSapeurShield(inv);
             state.invaders.splice(i, 1);
             if (state.current === GameState.GAMEOVER) return;
             continue;
