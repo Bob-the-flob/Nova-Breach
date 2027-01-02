@@ -3,10 +3,11 @@ import { state } from '../state.js';
 import { sound } from '../audio.js';
 import Bullet from './Bullet.js';
 import { aimAtTarget, snapToOctant } from '../aim.js';
+import { applyEliteBuff, ELITE_OUTLINE } from '../elite.js';
 import { createParticles, updateHud } from '../main.js';
 
 export default class Invader {
-    constructor(x, y, type, wave) {
+    constructor(x, y, type, wave, elite = false) {
         this.baseX = x;
         this.x = x;
         this.y = y;
@@ -106,6 +107,9 @@ export default class Invader {
                 break;
         }
         this.hp = this.maxHp;
+        this.elite = false;
+        this.elitePulse = 0;
+        if (elite === true) applyEliteBuff(this);
         const baseCooldown = Math.max(90, 220 - wave * 4);
         this.shootCooldown = Math.floor(Math.random() * baseCooldown) + baseCooldown;
     }
@@ -129,6 +133,7 @@ export default class Invader {
     }
 
     update() {
+        if (this.elite) this.elitePulse += 0.09;
         const slowFactor = state.player ? (1 - state.player.slowAura) : 1;
         const effectiveSpeedY = this.speedY * slowFactor;
 
@@ -286,9 +291,37 @@ export default class Invader {
         }
     }
 
+    // Re-stroke the current shape path with the elite gold outline. Called
+    // right after each hull path is filled/stroked, while it is still current.
+    strokeEliteOutline() {
+        if (!this.elite) return;
+        state.ctx.save();
+        state.ctx.strokeStyle = ELITE_OUTLINE;
+        state.ctx.lineWidth = 3.2;
+        state.ctx.shadowColor = ELITE_OUTLINE;
+        state.ctx.shadowBlur = 9;
+        state.ctx.stroke();
+        state.ctx.restore();
+    }
+
     draw() {
         state.ctx.save();
         state.ctx.translate(this.x, this.y);
+
+        // Elites carry a slight golden aura; the body keeps its type color.
+        if (this.elite) {
+            const pulse = 0.72 + 0.28 * Math.sin(this.elitePulse);
+            const auraRadius = this.radius * (2.1 + 0.25 * Math.sin(this.elitePulse));
+            const gradient = state.ctx.createRadialGradient(0, 0, this.radius * 0.4, 0, 0, auraRadius);
+            gradient.addColorStop(0, `rgba(255, 215, 0, ${(0.20 * pulse).toFixed(3)})`);
+            gradient.addColorStop(0.65, `rgba(255, 215, 0, ${(0.09 * pulse).toFixed(3)})`);
+            gradient.addColorStop(1, 'rgba(255, 215, 0, 0)');
+            state.ctx.fillStyle = gradient;
+            state.ctx.beginPath();
+            state.ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+            state.ctx.fill();
+        }
+
         state.ctx.strokeStyle = this.color;
         state.ctx.fillStyle = 'rgba(15, 8, 28, 0.85)';
         state.ctx.lineWidth = 2.2;
@@ -332,6 +365,7 @@ export default class Invader {
             state.ctx.closePath();
             state.ctx.fill();
             state.ctx.stroke();
+            this.strokeEliteOutline();
 
             // Pulsing purple rectangle held between the two arms
             const pulseScale = 1 + Math.sin(this.pulse) * 0.14;
@@ -413,8 +447,9 @@ export default class Invader {
             state.ctx.closePath();
             state.ctx.fill();
             state.ctx.stroke();
+            this.strokeEliteOutline();
         }
-        
+
         if (this.maxHp > 1) {
             const barW = this.radius * 2 + 4;
             const barH = 4;

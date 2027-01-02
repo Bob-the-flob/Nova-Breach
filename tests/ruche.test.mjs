@@ -106,7 +106,8 @@ test('queen is never a damage target, even after every cell is destroyed', () =>
     assert.equal(boss.defeated, false);
 });
 
-test('phase 2 triggers at 3 living cells with a scripted brood wave', () => {
+test('phase 2 triggers at 3 living cells with a scripted brood wave', (t) => {
+    t.mock.method(Math, 'random', () => 0.999);
     const boss = startRuche();
     assert.equal(boss.getPhase(), 1);
 
@@ -308,7 +309,8 @@ test('drone alive-cap enforcement blocks hatches in both phases', () => {
     assert.equal(boss.canHiveSpawn(1), false);
 });
 
-test('spawned drones use boss-tuned HP and speed, never Wave-60 scaling', () => {
+test('spawned drones use boss-tuned HP and speed, never Wave-60 scaling', (t) => {
+    t.mock.method(Math, 'random', () => 0.999);
     const boss = startRuche();
     const expectations = {
         mini_drone: { hp: 1, speedY: 2.1 },
@@ -328,7 +330,8 @@ test('spawned drones use boss-tuned HP and speed, never Wave-60 scaling', () => 
     }
 });
 
-test('queen-spawned trackers retain normal tracker stats and movement', () => {
+test('queen-spawned trackers retain normal tracker stats and movement', (t) => {
+    t.mock.method(Math, 'random', () => 0.999);
     const boss = startRuche();
     state.player.x = 700;
     state.player.y = 200;

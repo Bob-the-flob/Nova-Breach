@@ -6,6 +6,7 @@ import Bullet from '../entities/Bullet.js';
 import Invader from '../entities/Invader.js';
 import PowerUp from '../entities/PowerUp.js';
 import Shockwave from '../fx/Shockwave.js';
+import { applyEliteBuff, rollElite } from '../elite.js';
 import { addScore, applyPlayerLaserDamage, createParticles, updateHearts, updateHud } from '../main.js';
 
 // --- Tuning constants (starting values) ---
@@ -266,7 +267,7 @@ class Ruche extends Boss {
         this.updateRageOrbit();
     }
 
-    spawnDrone(type, x, y, _consumeBudget = true) {
+    spawnDrone(type, x, y, _consumeBudget = true, elite) {
         const tuning = RUCHE_DRONE_TUNING[type];
         if (!tuning) return null;
         const drone = new Invader(x, y, type, state.wave);
@@ -275,6 +276,14 @@ class Ruche extends Boss {
             drone.hp = tuning.hp;
         }
         if (tuning.speedY !== undefined) drone.speedY = tuning.speedY;
+
+        // Ruche's ordinary summons can be elite. Mini drones are the exception:
+        // they stay normal unless a splitter explicitly passes its elite flag.
+        const shouldBeElite = elite === undefined
+            ? type !== 'mini_drone' && rollElite(state.wave)
+            : elite === true;
+        if (shouldBeElite) applyEliteBuff(drone);
+
         drone.shootCooldown = RUCHE_DAMAGE_DISABLE;
         drone.baseX = Math.max(drone.radius + 6, Math.min(state.width - drone.radius - 6, x));
         drone.x = drone.baseX;
@@ -311,7 +320,7 @@ class Ruche extends Boss {
         const pos = this.cellPosition(cell);
         for (let i = 0; i < count; i++) {
             const offsetX = (i - (count - 1) / 2) * 18;
-            this.spawnDrone('mini_drone', pos.x + offsetX, pos.y + 10, true);
+            this.spawnDrone('mini_drone', pos.x + offsetX, pos.y + 10, true, false);
         }
         createParticles(pos.x, pos.y, RUCHE_ROLE_COLORS.couvain, 8);
         sound.playAbility();
@@ -538,8 +547,8 @@ function killRucheDroneAt(index, awardScore = true) {
         if (state.invaders.length - 1 + 2 <= RUCHE_ALIVE_CAP_ABS
             && state.invaders.length - 1 + 2 <= Math.max(state.boss.getAliveCap(), 2)) {
             const boss = state.boss;
-            boss.spawnDrone('mini_drone', inv.x - 16, inv.y, false);
-            boss.spawnDrone('mini_drone', inv.x + 16, inv.y, false);
+            boss.spawnDrone('mini_drone', inv.x - 16, inv.y, false, inv.elite === true);
+            boss.spawnDrone('mini_drone', inv.x + 16, inv.y, false, inv.elite === true);
             const spawned = state.invaders.slice(-2);
             if (spawned[0]) spawned[0].wobble = 0;
             if (spawned[1]) spawned[1].wobble = Math.PI;
